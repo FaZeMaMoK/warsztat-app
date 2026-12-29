@@ -18,6 +18,13 @@ interface Bay {
   color: string;
 }
 
+interface WorkshopBilling {
+  plan: string;
+  subscription_status: string;
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+}
+
 interface Appointment {
   id: string;
   date: string;
@@ -84,6 +91,21 @@ function formatTireSummary(item: Appointment): string {
   return parts.join(" • ");
 }
 
+function hasActiveLicense(billing: WorkshopBilling | null): boolean {
+  if (!billing) return true; // nie blokuj na ułamek sekundy przed dociągnięciem wiersza
+  const statusOk =
+    billing.plan === "pro" ||
+    billing.subscription_status === "active" ||
+    billing.subscription_status === "trialing";
+  if (statusOk) return true;
+
+  if (billing.trial_ends_at) {
+    const end = new Date(billing.trial_ends_at).getTime();
+    if (!Number.isNaN(end) && end > Date.now()) return true;
+  }
+  return false;
+}
+
 export default function WarsztatCalendarPage() {
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
@@ -95,6 +117,10 @@ export default function WarsztatCalendarPage() {
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
   const [workshopName, setWorkshopName] = useState("Mój Warsztat");
+  const [billing, setBilling] = useState<WorkshopBilling | null>(null);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [paymentBanner, setPaymentBanner] = useState<"success" | "cancel" | null>(null);
+
   const [bays, setBays] = useState<Bay[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
@@ -135,6 +161,15 @@ export default function WarsztatCalendarPage() {
   useEffect(() => {
     setSelectedDate(getLocalTodayISO());
 
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const p = params.get("payment");
+      if (p === "success" || p === "cancel") {
+        setPaymentBanner(p);
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    }
+
     supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user ?? null);
       setAuthLoading(false);
@@ -155,15 +190,34 @@ export default function WarsztatCalendarPage() {
     try {
       const { data: ws } = await supabase
         .from("workshops")
-        .select("id, name")
+        .select("id, name, plan, subscription_status, trial_ends_at, current_period_end")
         .eq("owner_id", u.id)
         .maybeSingle();
 
       if (!ws) {
-        await supabase.from("workshops").insert({ owner_id: u.id, name: "Mój Warsztat" });
+        const trialEnd = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+        await supabase.from("workshops").insert({
+          owner_id: u.id,
+          name: "Mój Warsztat",
+          plan: "free",
+          subscription_status: "inactive",
+          trial_ends_at: trialEnd,
+        });
         setWorkshopName("Mój Warsztat");
+        setBilling({
+          plan: "free",
+          subscription_status: "inactive",
+          trial_ends_at: trialEnd,
+          current_period_end: null,
+        });
       } else {
-        setWorkshopName(ws.name);
+        setWorkshopName(ws.name || "Mój Warsztat");
+        setBilling({
+          plan: ws.plan || "free",
+          subscription_status: ws.subscription_status || "inactive",
+          trial_ends_at: ws.trial_ends_at ?? null,
+          current_period_end: ws.current_period_end ?? null,
+        });
       }
 
       let { data: loadedBays } = await supabase
@@ -221,10 +275,31 @@ export default function WarsztatCalendarPage() {
     if (user) {
       loadUserData(user);
     } else {
+      setBilling(null);
       setBays([]);
       setAppointments([]);
     }
   }, [user, loadUserData]);
+
+  async function handleSubscribe() {
+    if (!user?.id || !user?.email) return;
+    setCheckoutLoading(true);
+    try {
+      const res = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.id, email: user.email }),
+      });
+      const data = await res.json();
+      if (data?.url) {
+        window.location.href = data.url;
+      } else {
+        alert(data?.error || "Nie udało się otworzyć płatności Stripe.");
+      }
+    } finally {
+      setCheckoutLoading(false);
+    }
+  }
 
   async function handleAuth(e: React.FormEvent) {
     e.preventDefault();
@@ -466,7 +541,7 @@ export default function WarsztatCalendarPage() {
         <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
           <h1 className="text-xl font-bold">WarsztatApp</h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Darmowy kalendarz dla mechaników i wulkanizatorów. Każdy warsztat ma własne, prywatne konto.
+            Kalendarz dla mechaników i wulkanizatorów. Każdy warsztat ma własne, prywatne konto.
           </p>
 
           <div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-zinc-950 p-1">
@@ -531,9 +606,43 @@ export default function WarsztatCalendarPage() {
               disabled={authSubmitting}
               className="w-full rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
             >
-              {authSubmitting ? "Przetwarzanie..." : authMode === "login" ? "Zaloguj się" : "Załóż darmowe konto"}
+              {authSubmitting ? "Przetwarzanie..." : authMode === "login" ? "Zaloguj się" : "Załóż konto (14 dni trial)"}
             </button>
           </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (!dataLoading && !hasActiveLicense(billing)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 text-zinc-100">
+        <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-center space-y-4">
+          <div className="inline-flex rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-300">
+            Licencja nieaktywna
+          </div>
+          <h1 className="text-2xl font-bold">Twój okres próbny wygasł</h1>
+          <p className="text-sm text-zinc-400">
+            Aby dalej korzystać z kalendarza wizyt, historii aut i stanowisk dla <span className="text-zinc-200">{workshopName}</span>, aktywuj plan PRO.
+          </p>
+          <p className="text-xs text-zinc-500">Konto: {user.email}</p>
+
+          <button
+            type="button"
+            disabled={checkoutLoading}
+            onClick={handleSubscribe}
+            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+          >
+            {checkoutLoading ? "Przekierowuję do Stripe..." : "Aktywuj PRO"}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full rounded-xl border border-zinc-700 bg-zinc-950 py-2 text-xs text-zinc-400 hover:text-zinc-200"
+          >
+            Wyloguj się
+          </button>
         </div>
       </div>
     );
@@ -544,7 +653,18 @@ export default function WarsztatCalendarPage() {
       <header className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div>
-            <h1 className="text-lg font-bold tracking-tight">{workshopName}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold tracking-tight">{workshopName}</h1>
+              {billing?.plan === "pro" || billing?.subscription_status === "active" ? (
+                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                  PRO
+                </span>
+              ) : (
+                <span className="rounded-full border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+                  Trial
+                </span>
+              )}
+            </div>
             <p className="text-xs text-zinc-400">
               {user.email} • Synchronizacja w chmurze Supabase
             </p>
@@ -578,6 +698,16 @@ export default function WarsztatCalendarPage() {
             >
               Stanowiska i firma
             </button>
+            {billing?.plan !== "pro" && billing?.subscription_status !== "active" && (
+              <button
+                type="button"
+                disabled={checkoutLoading}
+                onClick={handleSubscribe}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {checkoutLoading ? "..." : "Aktywuj PRO"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openNewModal("mechanika")}
@@ -604,6 +734,17 @@ export default function WarsztatCalendarPage() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6">
+        {paymentBanner === "success" && (
+          <div className="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
+            Płatność przyjęta! Subskrypcja PRO jest aktywna (jeśli odznaka jeszcze nie zmieniła się na PRO, odśwież stronę za chwilę).
+          </div>
+        )}
+        {paymentBanner === "cancel" && (
+          <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-sm text-amber-200">
+            Płatność została anulowana. Możesz wrócić do aktywacji PRO w dowolnym momencie.
+          </div>
+        )}
+
         <div className="mb-5 flex flex-wrap items-center gap-3">
           <input
             type="text"
@@ -830,13 +971,6 @@ export default function WarsztatCalendarPage() {
                         </td>
                       </tr>
                     ))}
-                    {historyAppointments.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="px-4 py-8 text-center text-zinc-400">
-                          Brak wpisów w historii.
-                        </td>
-                      </tr>
-                    )}
                   </tbody>
                 </table>
               </div>
@@ -844,72 +978,91 @@ export default function WarsztatCalendarPage() {
 
             {activeTab === "settings" && (
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
-                  <h2 className="text-base font-bold">Dane firmy / użytkownika</h2>
-                  <label className="mt-4 block text-xs text-zinc-400">Nazwa warsztatu</label>
-                  <div className="mt-1 flex gap-2">
-                    <input
-                      type="text"
-                      value={workshopName}
-                      onChange={(e) => setWorkshopName(e.target.value)}
-                      className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-blue-500"
-                    />
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
+                  <h2 className="text-base font-bold">Dane firmy i subskrypcja</h2>
+                  <div>
+                    <label className="text-xs text-zinc-400">Nazwa warsztatu</label>
+                    <div className="mt-1 flex gap-2">
+                      <input
+                        type="text"
+                        value={workshopName}
+                        onChange={(e) => setWorkshopName(e.target.value)}
+                        className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={saveWorkshopName}
+                        className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+                      >
+                        Zapisz
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-400 space-y-1">
+                    <div>Plan: <span className="text-zinc-200">{billing?.plan || "free"}</span></div>
+                    <div>Status: <span className="text-zinc-200">{billing?.subscription_status || "inactive"}</span></div>
+                    {billing?.trial_ends_at && (
+                      <div>Koniec triala: <span className="text-zinc-200">{new Date(billing.trial_ends_at).toLocaleDateString("pl-PL")}</span></div>
+                    )}
+                  </div>
+                  {billing?.plan !== "pro" && billing?.subscription_status !== "active" && (
                     <button
                       type="button"
-                      onClick={saveWorkshopName}
-                      className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+                      disabled={checkoutLoading}
+                      onClick={handleSubscribe}
+                      className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
                     >
-                      Zapisz
+                      {checkoutLoading ? "Przekierowuję..." : "Aktywuj PRO"}
                     </button>
-                  </div>
+                  )}
                 </div>
 
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
-                  <h2 className="text-base font-bold">Stanowiska (mechanika / wulkanizacja)</h2>
-                  <form onSubmit={addBay} className="mt-3 flex gap-2">
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
+                  <h2 className="text-base font-bold">Stanowiska</h2>
+                  <form onSubmit={addBay} className="flex gap-2">
                     <input
                       type="text"
                       value={newBayName}
                       onChange={(e) => setNewBayName(e.target.value)}
-                      placeholder="Np. Podnośnik 3, Geometria 3D..."
-                      className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                      placeholder="np. Podnośnik 3"
+                      className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-blue-500"
                     />
                     <input
                       type="color"
                       value={newBayColor}
                       onChange={(e) => setNewBayColor(e.target.value)}
-                      className="h-10 w-12 cursor-pointer rounded-xl border border-zinc-800 bg-zinc-950 p-1"
+                      className="h-10 w-12 cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 p-1"
                     />
                     <button
                       type="submit"
-                      className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
+                      className="rounded-xl bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-white"
                     >
                       Dodaj
                     </button>
                   </form>
 
-                  <ul className="mt-4 space-y-2">
-                    {bays.map((b) => (
-                      <li
-                        key={b.id}
+                  <div className="space-y-2">
+                    {bays.map((bay) => (
+                      <div
+                        key={bay.id}
                         className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                       >
-                        <span className="flex items-center gap-2">
-                          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: b.color }} />
-                          {b.name}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: bay.color }} />
+                          <span>{bay.name}</span>
+                        </div>
                         {bays.length > 1 && (
                           <button
                             type="button"
-                            onClick={() => removeBay(b.id)}
-                            className="text-xs text-rose-400 hover:underline"
+                            onClick={() => removeBay(bay.id)}
+                            className="text-xs text-rose-400 hover:text-rose-300"
                           >
                             Usuń
                           </button>
                         )}
-                      </li>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 </div>
               </div>
             )}
@@ -918,231 +1071,243 @@ export default function WarsztatCalendarPage() {
       </main>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <form
-            onSubmit={saveAppointment}
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 p-5"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold">{editingId ? "Edytuj wizytę" : "Nowa wizyta"}</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900 p-6 my-8">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <h2 className="text-lg font-bold">
+                {editingId ? "Edytuj wizytę" : "Nowa wizyta"}
+              </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-lg px-2 py-1 text-sm text-zinc-400 hover:bg-zinc-800"
+                className="text-sm text-zinc-400 hover:text-white"
               >
                 Zamknij
               </button>
             </div>
 
-            <div className="mt-4">
+            <form onSubmit={saveAppointment} className="mt-4 space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <div>
+                  <label className="text-xs text-zinc-400">Data</label>
+                  <input
+                    type="date"
+                    required
+                    value={form.date}
+                    onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Godzina</label>
+                  <input
+                    type="time"
+                    required
+                    value={form.time}
+                    onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Czas (min)</label>
+                  <input
+                    type="number"
+                    min={15}
+                    step={15}
+                    value={form.duration_min}
+                    onChange={(e) => setForm((f) => ({ ...f, duration_min: Number(e.target.value) || 60 }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Status</label>
+                  <select
+                    value={form.status}
+                    onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as Status }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  >
+                    {Object.entries(STATUS_META).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs text-zinc-400">Stanowisko</label>
+                  <select
+                    value={form.bay_id || ""}
+                    onChange={(e) => setForm((f) => ({ ...f, bay_id: e.target.value || null }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  >
+                    {bays.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Kategoria</label>
+                  <select
+                    value={form.category}
+                    onChange={(e) => {
+                      const nextCat = e.target.value as JobCategory;
+                      setForm((f) => ({
+                        ...f,
+                        category: nextCat,
+                        details: normalizeJobDetails(nextCat, f.details),
+                      }));
+                    }}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  >
+                    <option value="mechanika">Mechanika</option>
+                    <option value="wulkanizacja">Wulkanizacja</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs text-zinc-400">Nr rejestracyjny</label>
+                  <input
+                    type="text"
+                    value={form.plate}
+                    onChange={(e) => setForm((f) => ({ ...f, plate: e.target.value }))}
+                    placeholder="np. DOA 1234A"
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Pojazd</label>
+                  <input
+                    type="text"
+                    value={form.vehicle}
+                    onChange={(e) => setForm((f) => ({ ...f, vehicle: e.target.value }))}
+                    placeholder="np. VW Golf 7"
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs text-zinc-400">Klient</label>
+                  <input
+                    type="text"
+                    value={form.customer_name}
+                    onChange={(e) => setForm((f) => ({ ...f, customer_name: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Telefon</label>
+                  <input
+                    type="text"
+                    value={form.phone}
+                    onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-zinc-400">Usługa</label>
+                <input
+                  type="text"
+                  value={form.service_name}
+                  onChange={(e) => setForm((f) => ({ ...f, service_name: e.target.value }))}
+                  placeholder="np. Wymiana klocków hamulcowych"
+                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                />
+              </div>
+
               <JobCategorySection
                 category={form.category}
                 details={form.details}
-                onChange={(nextCategory, nextDetails) =>
-                  setForm((prev) => ({ ...prev, category: nextCategory, details: nextDetails }))
-                }
+                onChange={(nextDetails) => setForm((f) => ({ ...f, details: nextDetails }))}
               />
-            </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="text-xs text-zinc-400">Data</label>
-                <input
-                  type="date"
-                  required
-                  value={form.date}
-                  onChange={(e) => setForm({ ...form, date: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="text-xs text-zinc-400">Robocizna (zł)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={form.labor_cost}
+                    onChange={(e) => setForm((f) => ({ ...f, labor_cost: Number(e.target.value) || 0 }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Części (zł)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={form.parts_cost}
+                    onChange={(e) => setForm((f) => ({ ...f, parts_cost: Number(e.target.value) || 0 }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400">Rabat (zł)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={form.discount}
+                    onChange={(e) => setForm((f) => ({ ...f, discount: Number(e.target.value) || 0 }))}
+                    className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="text-xs text-zinc-400">Godzina</label>
-                <input
-                  type="time"
-                  required
-                  value={form.time}
-                  onChange={(e) => setForm({ ...form, time: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-zinc-400">Czas (min)</label>
-                <input
-                  type="number"
-                  min={15}
-                  step={15}
-                  value={form.duration_min}
-                  onChange={(e) => setForm({ ...form, duration_min: Number(e.target.value) || 60 })}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs text-zinc-400">Stanowisko</label>
-                <select
-                  value={form.bay_id || ""}
-                  onChange={(e) => setForm({ ...form, bay_id: e.target.value || null })}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                >
-                  {bays.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-zinc-400">Status</label>
-                <select
-                  value={form.status}
-                  onChange={(e) => setForm({ ...form, status: e.target.value as Status })}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                >
-                  {(Object.keys(STATUS_META) as Status[]).map((st) => (
-                    <option key={st} value={st}>
-                      {STATUS_META[st].label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs text-zinc-400">Klient</label>
-                <input
-                  type="text"
-                  value={form.customer_name}
-                  onChange={(e) => setForm({ ...form, customer_name: e.target.value })}
-                  placeholder="Jan Kowalski"
+                <label className="text-xs text-zinc-400">Notatki</label>
+                <textarea
+                  rows={2}
+                  value={form.notes}
+                  onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                 />
               </div>
-              <div>
-                <label className="text-xs text-zinc-400">Telefon</label>
-                <input
-                  type="text"
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="600 000 000"
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs text-zinc-400">Nr rejestracyjny</label>
-                <input
-                  type="text"
-                  value={form.plate}
-                  onChange={(e) => setForm({ ...form, plate: e.target.value })}
-                  placeholder="GD 1234A"
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm uppercase"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-zinc-400">Pojazd</label>
-                <input
-                  type="text"
-                  value={form.vehicle}
-                  onChange={(e) => setForm({ ...form, vehicle: e.target.value })}
-                  placeholder="VW Golf VII 1.6 TDI"
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
+              <div className="flex items-center justify-between border-t border-zinc-800 pt-4">
+                {editingId ? (
+                  <button
+                    type="button"
+                    onClick={() => deleteAppointment(editingId)}
+                    className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm text-rose-300 hover:bg-rose-500/20"
+                  >
+                    Usuń wizytę
+                  </button>
+                ) : (
+                  <div className="text-sm font-semibold text-emerald-400">
+                    Razem: {calcTotal(form).toFixed(2)} zł
+                  </div>
+                )}
 
-            <div className="mt-3">
-              <label className="text-xs text-zinc-400">Nazwa główna zlecenia (opcjonalnie)</label>
-              <input
-                type="text"
-                value={form.service_name}
-                onChange={(e) => setForm({ ...form, service_name: e.target.value })}
-                placeholder="Jeśli zostawisz puste, uzupełni się automatycznie z kategorii"
-                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="mt-3">
-              <label className="text-xs text-zinc-400">Notatki / uwagi</label>
-              <textarea
-                rows={2}
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="mt-3 grid grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs text-zinc-400">Robocizna (zł)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={form.labor_cost}
-                  onChange={(e) => setForm({ ...form, labor_cost: Number(e.target.value) || 0 })}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-xl border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
+                  >
+                    Anuluj
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                  >
+                    {saving ? "Zapisywanie..." : "Zapisz"}
+                  </button>
+                </div>
               </div>
-              <div>
-                <label className="text-xs text-zinc-400">Części (zł)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={form.parts_cost}
-                  onChange={(e) => setForm({ ...form, parts_cost: Number(e.target.value) || 0 })}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-zinc-400">Rabat (zł)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={form.discount}
-                  onChange={(e) => setForm({ ...form, discount: Number(e.target.value) || 0 })}
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
-              {editingId ? (
-                <button
-                  type="button"
-                  onClick={() => deleteAppointment(editingId)}
-                  className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-300 hover:bg-rose-500/20"
-                >
-                  Usuń wizytę
-                </button>
-              ) : (
-                <div />
-              )}
-
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
-                >
-                  Anuluj
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
-                >
-                  {saving ? "Zapisywanie..." : "Zapisz wizytę"}
-                </button>
-              </div>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
       )}
     </div>
