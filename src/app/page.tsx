@@ -3,6 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import {
+  JobCategorySection,
+  normalizeJobDetails,
+  type JobCategory,
+  type JobDetails,
+} from "@/components/JobCategorySection";
 
 type Status = "scheduled" | "in_progress" | "ready" | "completed" | "cancelled";
 
@@ -19,6 +25,8 @@ interface Appointment {
   duration_min: number;
   bay_id: string | null;
   status: Status;
+  category: JobCategory;
+  details: JobDetails;
   customer_name: string;
   phone: string;
   plate: string;
@@ -45,6 +53,13 @@ const STATUS_META: Record<Status, { label: string; badge: string }> = {
   cancelled: { label: "Anulowane", badge: "bg-rose-500/15 text-rose-300 border-rose-500/30" },
 };
 
+const TIRE_SERVICE_LABEL: Record<string, string> = {
+  przekladka_opon: "Przekładka opon",
+  przekladka_kol: "Przekładka całych kół",
+  wywazanie: "Samo wyważanie",
+  naprawa: "Naprawa opony",
+};
+
 function getLocalTodayISO(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -57,18 +72,28 @@ function calcTotal(a: Pick<Appointment, "labor_cost" | "parts_cost" | "discount"
   return Math.max(0, (Number(a.labor_cost) || 0) + (Number(a.parts_cost) || 0) - (Number(a.discount) || 0));
 }
 
+function formatTireSummary(item: Appointment): string {
+  const tire = item.details?.tire;
+  if (!tire) return item.tire_info;
+  const parts: string[] = [];
+  if (tire.tire_size) parts.push(tire.tire_size);
+  parts.push(tire.rim_type === "stal" ? "stalówki" : "alu");
+  parts.push(TIRE_SERVICE_LABEL[tire.service_type] ?? tire.service_type);
+  if (tire.has_tpms) parts.push("TPMS");
+  if (tire.storage) parts.push("przechowalnia");
+  return parts.join(" • ");
+}
+
 export default function WarsztatCalendarPage() {
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
 
-  // Stan formularza logowania/rejestracji
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authMsg, setAuthMsg] = useState("");
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Stan aplikacji
   const [workshopName, setWorkshopName] = useState("Mój Warsztat");
   const [bays, setBays] = useState<Bay[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -77,6 +102,7 @@ export default function WarsztatCalendarPage() {
 
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedBayFilter, setSelectedBayFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | JobCategory>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"calendar" | "history" | "settings">("calendar");
 
@@ -89,6 +115,8 @@ export default function WarsztatCalendarPage() {
     duration_min: 60,
     bay_id: null,
     status: "scheduled",
+    category: "mechanika",
+    details: { tasks: [] },
     customer_name: "",
     phone: "",
     plate: "",
@@ -125,7 +153,6 @@ export default function WarsztatCalendarPage() {
   const loadUserData = useCallback(async (u: User) => {
     setDataLoading(true);
     try {
-      // 1. Nazwa warsztatu
       const { data: ws } = await supabase
         .from("workshops")
         .select("id, name")
@@ -139,7 +166,6 @@ export default function WarsztatCalendarPage() {
         setWorkshopName(ws.name);
       }
 
-      // 2. Stanowiska
       let { data: loadedBays } = await supabase
         .from("bays")
         .select("id, name, color")
@@ -155,7 +181,6 @@ export default function WarsztatCalendarPage() {
       }
       setBays(loadedBays);
 
-      // 3. Wizyty
       const { data: loadedAppts } = await supabase
         .from("appointments")
         .select("*")
@@ -163,24 +188,29 @@ export default function WarsztatCalendarPage() {
         .order("date", { ascending: false });
 
       setAppointments(
-        (loadedAppts || []).map((a) => ({
-          id: a.id,
-          date: a.date,
-          time: a.time,
-          duration_min: Number(a.duration_min) || 60,
-          bay_id: a.bay_id,
-          status: a.status as Status,
-          customer_name: a.customer_name || "",
-          phone: a.phone || "",
-          plate: a.plate || "",
-          vehicle: a.vehicle || "",
-          service_name: a.service_name || "",
-          tire_info: a.tire_info || "",
-          notes: a.notes || "",
-          labor_cost: Number(a.labor_cost) || 0,
-          parts_cost: Number(a.parts_cost) || 0,
-          discount: Number(a.discount) || 0,
-        }))
+        (loadedAppts || []).map((a) => {
+          const category: JobCategory = a.category === "wulkanizacja" ? "wulkanizacja" : "mechanika";
+          return {
+            id: a.id,
+            date: a.date,
+            time: a.time,
+            duration_min: Number(a.duration_min) || 60,
+            bay_id: a.bay_id,
+            status: a.status as Status,
+            category,
+            details: normalizeJobDetails(category, a.details),
+            customer_name: a.customer_name || "",
+            phone: a.phone || "",
+            plate: a.plate || "",
+            vehicle: a.vehicle || "",
+            service_name: a.service_name || "",
+            tire_info: a.tire_info || "",
+            notes: a.notes || "",
+            labor_cost: Number(a.labor_cost) || 0,
+            parts_cost: Number(a.parts_cost) || 0,
+            discount: Number(a.discount) || 0,
+          };
+        })
       );
     } finally {
       setDataLoading(false);
@@ -204,7 +234,7 @@ export default function WarsztatCalendarPage() {
       if (authMode === "register") {
         const { error } = await supabase.auth.signUp({ email, password });
         if (error) setAuthMsg(error.message);
-        else setAuthMsg("Konto utworzone! Jeśli wymaga potwierdzenia e-mail, sprawdź skrzynkę. Możesz też spróbować się zalogować.");
+        else setAuthMsg("Konto utworzone! Jeśli wymaga potwierdzenia e-mail, sprawdź skrzynkę.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) setAuthMsg(error.message);
@@ -244,7 +274,7 @@ export default function WarsztatCalendarPage() {
     if (selectedBayFilter === id) setSelectedBayFilter("all");
   }
 
-  function openNewModal(defaultBayId?: string) {
+  function openNewModal(defaultCategory: JobCategory = "mechanika", defaultBayId?: string) {
     setEditingId(null);
     setForm({
       date: selectedDate || getLocalTodayISO(),
@@ -252,6 +282,19 @@ export default function WarsztatCalendarPage() {
       duration_min: 60,
       bay_id: defaultBayId || bays[0]?.id || null,
       status: "scheduled",
+      category: defaultCategory,
+      details:
+        defaultCategory === "wulkanizacja"
+          ? {
+              tire: {
+                tire_size: "",
+                rim_type: "alu",
+                service_type: "przekladka_opon",
+                has_tpms: false,
+                storage: false,
+              },
+            }
+          : { tasks: [] },
       customer_name: "",
       phone: "",
       plate: "",
@@ -269,13 +312,27 @@ export default function WarsztatCalendarPage() {
   function openEditModal(item: Appointment) {
     setEditingId(item.id);
     const { id: _id, ...rest } = item;
-    setForm(rest);
+    setForm({
+      ...rest,
+      details: normalizeJobDetails(rest.category, rest.details),
+    });
     setModalOpen(true);
   }
 
   async function saveAppointment(e: React.FormEvent) {
     e.preventDefault();
-    if (!user || (!form.service_name.trim() && !form.plate.trim())) return;
+    if (!user) return;
+
+    const computedServiceName =
+      form.service_name.trim() ||
+      (form.category === "wulkanizacja"
+        ? TIRE_SERVICE_LABEL[form.details.tire?.service_type || "przekladka_opon"]
+        : form.details.tasks?.[0]?.text || form.plate.trim() || "Zlecenie");
+
+    const computedTireInfo =
+      form.category === "wulkanizacja"
+        ? formatTireSummary({ ...form, id: editingId || "" })
+        : form.tire_info;
 
     setSaving(true);
     try {
@@ -286,12 +343,14 @@ export default function WarsztatCalendarPage() {
         duration_min: Number(form.duration_min) || 60,
         bay_id: form.bay_id || null,
         status: form.status,
+        category: form.category,
+        details: form.details,
         customer_name: form.customer_name,
         phone: form.phone,
         plate: form.plate.toUpperCase().trim(),
         vehicle: form.vehicle,
-        service_name: form.service_name,
-        tire_info: form.tire_info,
+        service_name: computedServiceName,
+        tire_info: computedTireInfo,
         notes: form.notes,
         labor_cost: Number(form.labor_cost) || 0,
         parts_cost: Number(form.parts_cost) || 0,
@@ -306,7 +365,15 @@ export default function WarsztatCalendarPage() {
           .select("*")
           .single();
         if (!error && data) {
-          setAppointments((prev) => prev.map((x) => (x.id === editingId ? { ...data } : x)));
+          const normalized: Appointment = {
+            ...data,
+            category: data.category === "wulkanizacja" ? "wulkanizacja" : "mechanika",
+            details: normalizeJobDetails(
+              data.category === "wulkanizacja" ? "wulkanizacja" : "mechanika",
+              data.details
+            ),
+          };
+          setAppointments((prev) => prev.map((x) => (x.id === editingId ? normalized : x)));
         }
       } else {
         const { data, error } = await supabase
@@ -315,7 +382,15 @@ export default function WarsztatCalendarPage() {
           .select("*")
           .single();
         if (!error && data) {
-          setAppointments((prev) => [data, ...prev]);
+          const normalized: Appointment = {
+            ...data,
+            category: data.category === "wulkanizacja" ? "wulkanizacja" : "mechanika",
+            details: normalizeJobDetails(
+              data.category === "wulkanizacja" ? "wulkanizacja" : "mechanika",
+              data.details
+            ),
+          };
+          setAppointments((prev) => [normalized, ...prev]);
         }
       }
       setSelectedDate(payload.date);
@@ -335,6 +410,7 @@ export default function WarsztatCalendarPage() {
     return appointments
       .filter((a) => (selectedDate ? a.date === selectedDate : true))
       .filter((a) => (selectedBayFilter === "all" ? true : a.bay_id === selectedBayFilter))
+      .filter((a) => (categoryFilter === "all" ? true : a.category === categoryFilter))
       .filter((a) => {
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
@@ -347,10 +423,11 @@ export default function WarsztatCalendarPage() {
         );
       })
       .sort((a, b) => a.time.localeCompare(b.time));
-  }, [appointments, selectedDate, selectedBayFilter, searchQuery]);
+  }, [appointments, selectedDate, selectedBayFilter, categoryFilter, searchQuery]);
 
   const historyAppointments = useMemo(() => {
     return appointments
+      .filter((a) => (categoryFilter === "all" ? true : a.category === categoryFilter))
       .filter((a) => {
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
@@ -363,7 +440,7 @@ export default function WarsztatCalendarPage() {
         );
       })
       .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
-  }, [appointments, searchQuery]);
+  }, [appointments, categoryFilter, searchQuery]);
 
   const daySummary = useMemo(() => {
     const active = dayAppointments.filter((a) => a.status !== "cancelled");
@@ -383,7 +460,6 @@ export default function WarsztatCalendarPage() {
     );
   }
 
-  // Ekran logowania / rejestracji
   if (!user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 text-zinc-100">
@@ -504,10 +580,17 @@ export default function WarsztatCalendarPage() {
             </button>
             <button
               type="button"
-              onClick={() => openNewModal()}
-              className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-500"
+              onClick={() => openNewModal("mechanika")}
+              className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-blue-500"
             >
-              + Nowa wizyta
+              + Mechanika
+            </button>
+            <button
+              type="button"
+              onClick={() => openNewModal("wulkanizacja")}
+              className="rounded-lg bg-amber-500 px-3.5 py-1.5 text-sm font-semibold text-zinc-950 hover:bg-amber-400"
+            >
+              + Wulkanizacja
             </button>
             <button
               type="button"
@@ -529,6 +612,20 @@ export default function WarsztatCalendarPage() {
             placeholder="Szukaj po nr rej., kliencie, telefonie, aucie lub usłudze..."
             className="w-full flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm outline-none focus:border-blue-500"
           />
+          <div className="flex rounded-xl border border-zinc-800 bg-zinc-900 p-1 text-xs">
+            {(["all", "mechanika", "wulkanizacja"] as const).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`rounded-lg px-3 py-1.5 font-medium capitalize ${
+                  categoryFilter === cat ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {cat === "all" ? "Wszystkie" : cat}
+              </button>
+            ))}
+          </div>
           {activeTab === "calendar" && (
             <input
               type="date"
@@ -592,13 +689,22 @@ export default function WarsztatCalendarPage() {
                 {dayAppointments.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-10 text-center">
                     <p className="text-sm text-zinc-400">Brak zapisanych wizyt na ten dzień.</p>
-                    <button
-                      type="button"
-                      onClick={() => openNewModal()}
-                      className="mt-4 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
-                    >
-                      Dodaj pierwszą wizytę
-                    </button>
+                    <div className="mt-4 flex justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openNewModal("mechanika")}
+                        className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+                      >
+                        + Mechanika
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openNewModal("wulkanizacja")}
+                        className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400"
+                      >
+                        + Wulkanizacja
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -606,6 +712,9 @@ export default function WarsztatCalendarPage() {
                       const bay = getBay(item.bay_id);
                       const st = STATUS_META[item.status] || STATUS_META.scheduled;
                       const total = calcTotal(item);
+                      const tasks = item.details?.tasks ?? [];
+                      const doneCount = tasks.filter((t) => t.done).length;
+
                       return (
                         <div
                           key={item.id}
@@ -619,7 +728,20 @@ export default function WarsztatCalendarPage() {
                                 {item.time} ({item.duration_min} min)
                               </span>
                             </div>
-                            <span className={`rounded-full border px-2.5 py-0.5 text-xs ${st.badge}`}>{st.label}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                  item.category === "wulkanizacja"
+                                    ? "border-amber-500/30 bg-amber-500/15 text-amber-300"
+                                    : "border-blue-500/30 bg-blue-500/15 text-blue-300"
+                                }`}
+                              >
+                                {item.category === "wulkanizacja" ? "Wulkanizacja" : "Mechanika"}
+                              </span>
+                              <span className={`rounded-full border px-2 py-0.5 text-[11px] ${st.badge}`}>
+                                {st.label}
+                              </span>
+                            </div>
                           </div>
 
                           <div className="mt-2 text-base font-bold text-white">
@@ -628,14 +750,20 @@ export default function WarsztatCalendarPage() {
                           <div className="text-sm text-zinc-300">{item.service_name || "Usługa"}</div>
 
                           {(item.customer_name || item.phone) && (
-                            <div className="mt-2 text-xs text-zinc-400">
+                            <div className="mt-1.5 text-xs text-zinc-400">
                               {item.customer_name} {item.phone ? `• ${item.phone}` : ""}
                             </div>
                           )}
 
-                          {item.tire_info && (
+                          {item.category === "mechanika" && tasks.length > 0 && (
+                            <div className="mt-2 rounded-lg bg-zinc-950/70 px-2.5 py-1.5 text-xs text-zinc-300">
+                              Zadania: {doneCount}/{tasks.length} zrobione
+                            </div>
+                          )}
+
+                          {item.category === "wulkanizacja" && (
                             <div className="mt-2 rounded-lg bg-zinc-950/70 px-2.5 py-1.5 text-xs text-amber-300">
-                              Opony / przechowalnia: {item.tire_info}
+                              {formatTireSummary(item) || "Dane kół do uzupełnienia"}
                             </div>
                           )}
 
@@ -657,9 +785,10 @@ export default function WarsztatCalendarPage() {
                   <thead className="border-b border-zinc-800 text-xs text-zinc-400">
                     <tr>
                       <th className="px-4 py-3">Data / Godz.</th>
+                      <th className="px-4 py-3">Kategoria</th>
                       <th className="px-4 py-3">Rejestracja / Auto</th>
                       <th className="px-4 py-3">Klient</th>
-                      <th className="px-4 py-3">Usługa</th>
+                      <th className="px-4 py-3">Usługa / Szczegóły</th>
                       <th className="px-4 py-3">Status</th>
                       <th className="px-4 py-3 text-right">Koszt</th>
                     </tr>
@@ -674,15 +803,25 @@ export default function WarsztatCalendarPage() {
                         <td className="px-4 py-3 whitespace-nowrap">
                           {item.date} {item.time}
                         </td>
+                        <td className="px-4 py-3 capitalize text-zinc-300">{item.category}</td>
                         <td className="px-4 py-3 font-semibold">
                           {item.plate || "-"} <span className="font-normal text-zinc-400">{item.vehicle}</span>
                         </td>
                         <td className="px-4 py-3 text-zinc-300">
                           {item.customer_name || "-"} {item.phone ? `(${item.phone})` : ""}
                         </td>
-                        <td className="px-4 py-3">{item.service_name}</td>
                         <td className="px-4 py-3">
-                          <span className={`rounded-full border px-2 py-0.5 text-xs ${(STATUS_META[item.status] || STATUS_META.scheduled).badge}`}>
+                          <div>{item.service_name}</div>
+                          {item.category === "wulkanizacja" && (
+                            <div className="text-xs text-amber-300">{formatTireSummary(item)}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-xs ${
+                              (STATUS_META[item.status] || STATUS_META.scheduled).badge
+                            }`}
+                          >
                             {(STATUS_META[item.status] || STATUS_META.scheduled).label}
                           </span>
                         </td>
@@ -693,7 +832,7 @@ export default function WarsztatCalendarPage() {
                     ))}
                     {historyAppointments.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-4 py-8 text-center text-zinc-400">
+                        <td colSpan={7} className="px-4 py-8 text-center text-zinc-400">
                           Brak wpisów w historii.
                         </td>
                       </tr>
@@ -795,6 +934,16 @@ export default function WarsztatCalendarPage() {
               </button>
             </div>
 
+            <div className="mt-4">
+              <JobCategorySection
+                category={form.category}
+                details={form.details}
+                onChange={(nextCategory, nextDetails) =>
+                  setForm((prev) => ({ ...prev, category: nextCategory, details: nextDetails }))
+                }
+              />
+            </div>
+
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <label className="text-xs text-zinc-400">Data</label>
@@ -851,9 +1000,9 @@ export default function WarsztatCalendarPage() {
                   onChange={(e) => setForm({ ...form, status: e.target.value as Status })}
                   className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                 >
-                  {Object.entries(STATUS_META).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v.label}
+                  {(Object.keys(STATUS_META) as Status[]).map((st) => (
+                    <option key={st} value={st}>
+                      {STATUS_META[st].label}
                     </option>
                   ))}
                 </select>
@@ -862,7 +1011,7 @@ export default function WarsztatCalendarPage() {
 
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs text-zinc-400">Klient / firma</label>
+                <label className="text-xs text-zinc-400">Klient</label>
                 <input
                   type="text"
                   value={form.customer_name}
@@ -885,63 +1034,49 @@ export default function WarsztatCalendarPage() {
 
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs text-zinc-400">Numer rejestracyjny</label>
+                <label className="text-xs text-zinc-400">Nr rejestracyjny</label>
                 <input
                   type="text"
                   value={form.plate}
                   onChange={(e) => setForm({ ...form, plate: e.target.value })}
-                  placeholder="GD 12345"
+                  placeholder="GD 1234A"
                   className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm uppercase"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Marka / model / rocznik</label>
+                <label className="text-xs text-zinc-400">Pojazd</label>
                 <input
                   type="text"
                   value={form.vehicle}
                   onChange={(e) => setForm({ ...form, vehicle: e.target.value })}
-                  placeholder="VW Golf 7 2016"
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs text-zinc-400">Usługa / naprawa</label>
-                <input
-                  type="text"
-                  required
-                  value={form.service_name}
-                  onChange={(e) => setForm({ ...form, service_name: e.target.value })}
-                  placeholder="Np. Zmiana opon 17 + wyważanie / Klocki przód"
-                  className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-zinc-400">Opony / przechowalnia (opcjonalnie)</label>
-                <input
-                  type="text"
-                  value={form.tire_info}
-                  onChange={(e) => setForm({ ...form, tire_info: e.target.value })}
-                  placeholder="205/55 R16 zimowe, regał R4"
+                  placeholder="VW Golf VII 1.6 TDI"
                   className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                 />
               </div>
             </div>
 
             <div className="mt-3">
-              <label className="text-xs text-zinc-400">Notatki</label>
-              <textarea
-                rows={2}
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                placeholder="Uwagi mechanika, części od klienta, TPMS..."
+              <label className="text-xs text-zinc-400">Nazwa główna zlecenia (opcjonalnie)</label>
+              <input
+                type="text"
+                value={form.service_name}
+                onChange={(e) => setForm({ ...form, service_name: e.target.value })}
+                placeholder="Jeśli zostawisz puste, uzupełni się automatycznie z kategorii"
                 className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
               />
             </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="mt-3">
+              <label className="text-xs text-zinc-400">Notatki / uwagi</label>
+              <textarea
+                rows={2}
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-3">
               <div>
                 <label className="text-xs text-zinc-400">Robocizna (zł)</label>
                 <input
@@ -954,7 +1089,7 @@ export default function WarsztatCalendarPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400">Części / materiały (zł)</label>
+                <label className="text-xs text-zinc-400">Części (zł)</label>
                 <input
                   type="number"
                   min={0}
@@ -977,20 +1112,27 @@ export default function WarsztatCalendarPage() {
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
-              <div className="text-sm">
-                Razem do zapłaty: <span className="text-lg font-bold text-emerald-400">{calcTotal(form).toFixed(2)} zł</span>
-              </div>
-              <div className="flex items-center gap-2">
-                {editingId && (
-                  <button
-                    type="button"
-                    onClick={() => deleteAppointment(editingId)}
-                    className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300 hover:bg-rose-500/20"
-                  >
-                    Usuń
-                  </button>
-                )}
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+              {editingId ? (
+                <button
+                  type="button"
+                  onClick={() => deleteAppointment(editingId)}
+                  className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-300 hover:bg-rose-500/20"
+                >
+                  Usuń wizytę
+                </button>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-xl border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800"
+                >
+                  Anuluj
+                </button>
                 <button
                   type="submit"
                   disabled={saving}
