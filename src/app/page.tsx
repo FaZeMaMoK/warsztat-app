@@ -1261,7 +1261,13 @@ export default function WarsztatCalendarPage() {
               <JobCategorySection
                 category={form.category}
                 details={form.details}
-                onChange={(nextDetails) => setForm((f) => ({ ...f, details: nextDetails }))}
+                onChange={(nextCategory, nextDetails) =>
+                  setForm((f) => ({
+                    ...f,
+                    category: nextCategory,
+                    details: nextDetails,
+                  }))
+                }
               />
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
