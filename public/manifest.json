@@ -1,0 +1,17 @@
+{
+  "name": "WarsztatApp — Kalendarz dla mechaników i wulkanizatorów",
+  "short_name": "WarsztatApp",
+  "description": "Uniwersalny kalendarz wizyt, stanowisk, opon i kosztów dla warsztatów.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
