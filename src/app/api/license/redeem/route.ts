@@ -1,6 +1,4 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 
 function getAdminSupabase() {
@@ -14,24 +12,15 @@ function getAdminSupabase() {
   });
 }
 
-async function getAuthSupabase() {
-  const cookieStore = await cookies();
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options)
-          );
-        },
-      },
-    }
-  );
+function getAnonSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) {
+    throw new Error("Brak konfiguracji Supabase anon");
+  }
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }
 
 export async function POST(req: Request) {
@@ -46,11 +35,20 @@ export async function POST(req: Request) {
       );
     }
 
-    const authSupabase = await getAuthSupabase();
+    const authHeader = req.headers.get("authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
+
+    if (!token) {
+      return NextResponse.json({ error: "Brak autoryzacji." }, { status: 401 });
+    }
+
+    const anonSupabase = getAnonSupabase();
     const {
       data: { user },
       error: authError,
-    } = await authSupabase.auth.getUser();
+    } = await anonSupabase.auth.getUser(token);
 
     if (authError || !user) {
       return NextResponse.json({ error: "Brak autoryzacji." }, { status: 401 });
