@@ -76,7 +76,10 @@ function getLocalTodayISO(): string {
 }
 
 function calcTotal(a: Pick<Appointment, "labor_cost" | "parts_cost" | "discount">) {
-  return Math.max(0, (Number(a.labor_cost) || 0) + (Number(a.parts_cost) || 0) - (Number(a.discount) || 0));
+  return Math.max(
+    0,
+    (Number(a.labor_cost) || 0) + (Number(a.parts_cost) || 0) - (Number(a.discount) || 0)
+  );
 }
 
 function formatTireSummary(item: Appointment): string {
@@ -92,7 +95,7 @@ function formatTireSummary(item: Appointment): string {
 }
 
 function hasActiveLicense(billing: WorkshopBilling | null): boolean {
-  if (!billing) return true; // nie blokuj na ułamek sekundy przed dociągnięciem wiersza
+  if (!billing) return true;
   const statusOk =
     billing.plan === "pro" ||
     billing.subscription_status === "active" ||
@@ -325,7 +328,10 @@ export default function WarsztatCalendarPage() {
 
   async function saveWorkshopName() {
     if (!user) return;
-    await supabase.from("workshops").update({ name: workshopName.trim() || "Mój Warsztat" }).eq("owner_id", user.id);
+    await supabase
+      .from("workshops")
+      .update({ name: workshopName.trim() || "Mój Warsztat" })
+      .eq("owner_id", user.id);
   }
 
   async function addBay(e: React.FormEvent) {
@@ -606,7 +612,11 @@ export default function WarsztatCalendarPage() {
               disabled={authSubmitting}
               className="w-full rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
             >
-              {authSubmitting ? "Przetwarzanie..." : authMode === "login" ? "Zaloguj się" : "Załóż konto (14 dni trial)"}
+              {authSubmitting
+                ? "Przetwarzanie..."
+                : authMode === "login"
+                ? "Zaloguj się"
+                : "Załóż konto (14 dni trial)"}
             </button>
           </form>
         </div>
@@ -623,7 +633,8 @@ export default function WarsztatCalendarPage() {
           </div>
           <h1 className="text-2xl font-bold">Twój okres próbny wygasł</h1>
           <p className="text-sm text-zinc-400">
-            Aby dalej korzystać z kalendarza wizyt, historii aut i stanowisk dla <span className="text-zinc-200">{workshopName}</span>, aktywuj plan PRO.
+            Aby dalej korzystać z kalendarza wizyt, historii aut i stanowisk dla{" "}
+            <span className="text-zinc-200">{workshopName}</span>, aktywuj plan PRO.
           </p>
           <p className="text-xs text-zinc-500">Konto: {user.email}</p>
 
@@ -675,7 +686,9 @@ export default function WarsztatCalendarPage() {
               type="button"
               onClick={() => setActiveTab("calendar")}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                activeTab === "calendar" ? "bg-zinc-100 text-zinc-950" : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+                activeTab === "calendar"
+                  ? "bg-zinc-100 text-zinc-950"
+                  : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
               }`}
             >
               Kalendarz
@@ -684,7 +697,9 @@ export default function WarsztatCalendarPage() {
               type="button"
               onClick={() => setActiveTab("history")}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                activeTab === "history" ? "bg-zinc-100 text-zinc-950" : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+                activeTab === "history"
+                  ? "bg-zinc-100 text-zinc-950"
+                  : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
               }`}
             >
               Historia / Auta ({appointments.length})
@@ -693,7 +708,9 @@ export default function WarsztatCalendarPage() {
               type="button"
               onClick={() => setActiveTab("settings")}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                activeTab === "settings" ? "bg-zinc-100 text-zinc-950" : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+                activeTab === "settings"
+                  ? "bg-zinc-100 text-zinc-950"
+                  : "bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
               }`}
             >
               Stanowiska i firma
@@ -946,7 +963,8 @@ export default function WarsztatCalendarPage() {
                         </td>
                         <td className="px-4 py-3 capitalize text-zinc-300">{item.category}</td>
                         <td className="px-4 py-3 font-semibold">
-                          {item.plate || "-"} <span className="font-normal text-zinc-400">{item.vehicle}</span>
+                          {item.plate || "-"}{" "}
+                          <span className="font-normal text-zinc-400">{item.vehicle}</span>
                         </td>
                         <td className="px-4 py-3 text-zinc-300">
                           {item.customer_name || "-"} {item.phone ? `(${item.phone})` : ""}
@@ -999,10 +1017,22 @@ export default function WarsztatCalendarPage() {
                     </div>
                   </div>
                   <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-400 space-y-1">
-                    <div>Plan: <span className="text-zinc-200">{billing?.plan || "free"}</span></div>
-                    <div>Status: <span className="text-zinc-200">{billing?.subscription_status || "inactive"}</span></div>
+                    <div>
+                      Plan: <span className="text-zinc-200">{billing?.plan || "free"}</span>
+                    </div>
+                    <div>
+                      Status:{" "}
+                      <span className="text-zinc-200">
+                        {billing?.subscription_status || "inactive"}
+                      </span>
+                    </div>
                     {billing?.trial_ends_at && (
-                      <div>Koniec triala: <span className="text-zinc-200">{new Date(billing.trial_ends_at).toLocaleDateString("pl-PL")}</span></div>
+                      <div>
+                        Koniec triala:{" "}
+                        <span className="text-zinc-200">
+                          {new Date(billing.trial_ends_at).toLocaleDateString("pl-PL")}
+                        </span>
+                      </div>
                     )}
                   </div>
                   {billing?.plan !== "pro" && billing?.subscription_status !== "active" && (
@@ -1048,7 +1078,10 @@ export default function WarsztatCalendarPage() {
                         className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
                       >
                         <div className="flex items-center gap-2">
-                          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: bay.color }} />
+                          <span
+                            className="h-3 w-3 rounded-full"
+                            style={{ backgroundColor: bay.color }}
+                          />
                           <span>{bay.name}</span>
                         </div>
                         {bays.length > 1 && (
@@ -1074,9 +1107,7 @@ export default function WarsztatCalendarPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 overflow-y-auto">
           <div className="w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900 p-6 my-8">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-              <h2 className="text-lg font-bold">
-                {editingId ? "Edytuj wizytę" : "Nowa wizyta"}
-              </h2>
+              <h2 className="text-lg font-bold">{editingId ? "Edytuj wizytę" : "Nowa wizyta"}</h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
@@ -1115,7 +1146,9 @@ export default function WarsztatCalendarPage() {
                     min={15}
                     step={15}
                     value={form.duration_min}
-                    onChange={(e) => setForm((f) => ({ ...f, duration_min: Number(e.target.value) || 60 }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, duration_min: Number(e.target.value) || 60 }))
+                    }
                     className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                   />
                 </div>
@@ -1238,7 +1271,9 @@ export default function WarsztatCalendarPage() {
                     type="number"
                     step="0.01"
                     value={form.labor_cost}
-                    onChange={(e) => setForm((f) => ({ ...f, labor_cost: Number(e.target.value) || 0 }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, labor_cost: Number(e.target.value) || 0 }))
+                    }
                     className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                   />
                 </div>
@@ -1248,7 +1283,9 @@ export default function WarsztatCalendarPage() {
                     type="number"
                     step="0.01"
                     value={form.parts_cost}
-                    onChange={(e) => setForm((f) => ({ ...f, parts_cost: Number(e.target.value) || 0 }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, parts_cost: Number(e.target.value) || 0 }))
+                    }
                     className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                   />
                 </div>
@@ -1258,7 +1295,9 @@ export default function WarsztatCalendarPage() {
                     type="number"
                     step="0.01"
                     value={form.discount}
-                    onChange={(e) => setForm((f) => ({ ...f, discount: Number(e.target.value) || 0 }))}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, discount: Number(e.target.value) || 0 }))
+                    }
                     className="mt-1 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
                   />
                 </div>
