@@ -2,16 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  const sig = req.headers.get("stripe-signature");
+  const secretKey = process.env.STRIPE_SECRET_KEY;
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const sig = req.headers.get("stripe-signature");
+
+  if (!secretKey) {
+    return NextResponse.json({ error: "Brak STRIPE_SECRET_KEY" }, { status: 500 });
+  }
 
   if (!sig || !webhookSecret) {
     return NextResponse.json({ error: "Brak sygnatury webhooka" }, { status: 400 });
   }
 
+  const stripe = new Stripe(secretKey);
   const rawBody = await req.text();
 
   let event: Stripe.Event;
@@ -27,10 +33,17 @@ export async function POST(req: NextRequest) {
     const workshopId = session.metadata?.workshopId;
     const userId = session.metadata?.userId;
 
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      return NextResponse.json(
+        { error: "Brak konfiguracji Supabase po stronie serwera" },
+        { status: 500 }
+      );
+    }
+
+    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
 
     const query = supabaseAdmin.from("workshops").update({
       plan: "pro",
