@@ -500,6 +500,24 @@ export default function WarsztatCalendarPage() {
     setModalOpen(false);
   }
 
+  async function quickUpdateStatus(id: string, nextStatus: Status) {
+    if (!user) return;
+    const prevAppointments = appointments;
+    setAppointments((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, status: nextStatus } : a))
+    );
+
+    const { error } = await supabase
+      .from("appointments")
+      .update({ status: nextStatus })
+      .eq("id", id)
+      .eq("owner_id", user.id);
+
+    if (error) {
+      setAppointments(prevAppointments);
+    }
+  }
+
   const dayAppointments = useMemo(() => {
     return appointments
       .filter((a) => (selectedDate ? a.date === selectedDate : true))
@@ -1032,6 +1050,36 @@ export default function WarsztatCalendarPage() {
                               {formatTireSummary(item) || "Dane kół do uzupełnienia"}
                             </div>
                           )}
+
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="mt-3 flex flex-wrap gap-1.5"
+                          >
+                            {(
+                              [
+                                ["in_progress", "W trakcie"],
+                                ["ready", "Do odbioru"],
+                                ["completed", "Wydane"],
+                              ] as const
+                            ).map(([statusKey, label]) => {
+                              const active = item.status === statusKey;
+                              return (
+                                <button
+                                  key={statusKey}
+                                  type="button"
+                                  disabled={active}
+                                  onClick={() => quickUpdateStatus(item.id, statusKey)}
+                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                                    active
+                                      ? "cursor-default border-zinc-600 bg-zinc-800 text-white"
+                                      : "border-zinc-800 bg-zinc-950/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
 
                           <div className="mt-3.5 flex items-center justify-between border-t border-zinc-800/80 pt-2.5 text-xs">
                             <span className="flex items-center gap-1.5 text-zinc-400">
