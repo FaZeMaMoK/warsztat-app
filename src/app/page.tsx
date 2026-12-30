@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { LicenseRedeemBox } from "@/components/LicenseRedeemBox";
 import {
   JobCategorySection,
   normalizeJobDetails,
@@ -646,7 +647,16 @@ export default function WarsztatCalendarPage() {
           >
             {checkoutLoading ? "Przekierowuję do Stripe..." : "Aktywuj PRO"}
           </button>
-
+<LicenseRedeemBox
+            supabase={supabase}
+            onSuccess={() => {
+              if (user) {
+                loadUserData(user);
+              } else {
+                window.location.reload();
+              }
+            }}
+          />
           <button
             type="button"
             onClick={handleLogout}
