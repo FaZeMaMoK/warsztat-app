@@ -76,7 +76,16 @@ const QUICK_NOTE_TAGS = [
 ];
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20";
+  "w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition duration-200 focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20";
+
+const BTN_PRIMARY =
+  "group relative overflow-hidden rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/25 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-500 hover:shadow-blue-500/40 active:translate-y-0 active:scale-[0.97] disabled:opacity-50 disabled:hover:translate-y-0";
+
+const BTN_AMBER =
+  "group relative overflow-hidden rounded-xl bg-amber-500 text-zinc-950 shadow-lg shadow-amber-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-400 hover:shadow-amber-400/35 active:translate-y-0 active:scale-[0.97] disabled:opacity-50 disabled:hover:translate-y-0";
+
+const BTN_GHOST =
+  "rounded-xl border border-zinc-800 bg-zinc-900/75 text-zinc-300 transition-all duration-200 hover:-translate-y-0.5 hover:border-zinc-600 hover:bg-zinc-800/90 hover:text-white active:translate-y-0 active:scale-[0.97]";
 
 function formatDateToISO(date: Date): string {
   const y = date.getFullYear();
@@ -153,69 +162,130 @@ function AuthBackgroundPreview() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 overflow-hidden select-none"
     >
-      <div className="mx-auto max-w-7xl scale-[1.02] px-4 py-6 opacity-45 blur-[3px]">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/70 px-5 py-3.5">
+      <style>{`
+        @keyframes waDriftA {
+          0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+          50% { transform: translate3d(28px, -22px, 0) scale(1.08); }
+        }
+        @keyframes waDriftB {
+          0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+          50% { transform: translate3d(-32px, 24px, 0) scale(1.1); }
+        }
+        @keyframes waFloatCard {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-10px); }
+        }
+        @keyframes waSheen {
+          0% { transform: translateX(-140%) skewX(-18deg); }
+          100% { transform: translateX(260%) skewX(-18deg); }
+        }
+        @keyframes waModalIn {
+          0% { opacity: 0; transform: translateY(14px) scale(0.97); }
+          100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .wa-orb-a { animation: waDriftA 12s ease-in-out infinite; }
+        .wa-orb-b { animation: waDriftB 15s ease-in-out infinite; }
+        .wa-float-1 { animation: waFloatCard 7s ease-in-out infinite; }
+        .wa-float-2 { animation: waFloatCard 8.5s ease-in-out 1.2s infinite; }
+        .wa-float-3 { animation: waFloatCard 7.8s ease-in-out 2.4s infinite; }
+        .wa-sheen::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          width: 45%;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
+          animation: waSheen 3.6s ease-in-out infinite;
+        }
+        .wa-modal-in { animation: waModalIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      `}</style>
+
+      {/* Siatka warsztatowa */}
+      <div
+        className="absolute inset-0 opacity-25"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, rgba(63,63,70,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(63,63,70,0.28) 1px, transparent 1px)",
+          backgroundSize: "44px 44px",
+        }}
+      />
+
+      {/* Animowane poświaty */}
+      <div className="wa-orb-a absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-blue-600/25 blur-3xl" />
+      <div className="wa-orb-b absolute right-1/5 bottom-0 h-[28rem] w-[28rem] rounded-full bg-amber-500/20 blur-3xl" />
+
+      {/* Podgląd aplikacji w tle */}
+      <div className="mx-auto max-w-7xl px-4 py-6 opacity-80 blur-[1.5px] saturate-125">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-700/80 bg-zinc-900/85 px-5 py-3.5 shadow-xl">
           <div className="flex items-center gap-2.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]" />
             <span className="text-base font-bold text-white">WarsztatApp</span>
-            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
               PRO
             </span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <span className="rounded-lg bg-zinc-100 px-3 py-1.5 font-medium text-zinc-950">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="rounded-lg bg-zinc-100 px-3 py-1.5 font-semibold text-zinc-950">
               Kalendarz
             </span>
-            <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5">
+            <span className="rounded-lg border border-zinc-700 bg-zinc-950/90 px-3 py-1.5 text-zinc-300">
               Historia (48)
             </span>
-            <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5">
-              Stanowiska
+            <span className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white">
+              + Mechanika
+            </span>
+            <span className="rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-zinc-950">
+              + Wulkanizacja
             </span>
           </div>
         </div>
 
-        <div className="mb-5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 p-4">
+        <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="wa-float-1 rounded-2xl border border-zinc-700/80 bg-zinc-900/85 p-4 shadow-lg">
             <div className="text-xs text-zinc-400">Wizyty dzisiaj</div>
-            <div className="mt-1.5 text-2xl font-bold text-white">6</div>
+            <div className="mt-1 text-2xl font-bold text-white">6</div>
             <div className="mt-2 flex gap-1.5 text-[11px]">
-              <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-300">W trakcie: 2</span>
-              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+              <span className="rounded border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                W trakcie: 2
+              </span>
+              <span className="rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
                 Do odbioru: 3
               </span>
             </div>
           </div>
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 p-4">
+          <div className="wa-float-2 rounded-2xl border border-zinc-700/80 bg-zinc-900/85 p-4 shadow-lg">
             <div className="text-xs text-zinc-400">Suma kosztów</div>
-            <div className="mt-1.5 text-2xl font-bold text-emerald-400">2 450.00 zł</div>
+            <div className="mt-1 text-2xl font-bold text-emerald-400">2 450.00 zł</div>
             <div className="mt-2 text-[11px] text-zinc-400">Zabukowane: 7.5h</div>
           </div>
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 p-4">
+          <div className="wa-float-3 rounded-2xl border border-zinc-700/80 bg-zinc-900/85 p-4 shadow-lg">
             <div className="text-xs text-zinc-400">Aktywne stanowiska</div>
-            <div className="mt-1.5 text-2xl font-bold text-white">3</div>
+            <div className="mt-1 text-2xl font-bold text-white">3</div>
+            <div className="mt-2 text-[11px] text-blue-300">Brak kolizji godzin</div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="wa-float-1 relative overflow-hidden rounded-2xl border border-blue-500/35 bg-zinc-900/90 p-4 shadow-xl">
+            <div className="absolute inset-x-0 top-0 h-1 bg-blue-500" />
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-white">09:00 • 60 min</span>
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-amber-300">
+              <span className="rounded-full border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-amber-300">
                 W trakcie
               </span>
             </div>
             <div className="mt-3 text-sm font-bold text-white">DW 4821K • VW Golf 7</div>
-            <div className="mt-1 text-xs text-zinc-400">Wymiana klocków i tarcz</div>
+            <div className="mt-1 text-xs text-zinc-300">Wymiana klocków i tarcz</div>
             <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
               <span className="text-zinc-400">Podnośnik 1</span>
               <span className="font-bold text-emerald-400">890.00 zł</span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-4">
+          <div className="wa-float-2 relative overflow-hidden rounded-2xl border border-amber-500/35 bg-zinc-900/90 p-4 shadow-xl">
+            <div className="absolute inset-x-0 top-0 h-1 bg-amber-500" />
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-white">11:30 • 45 min</span>
-              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+              <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
                 Do odbioru
               </span>
             </div>
@@ -227,15 +297,16 @@ function AuthBackgroundPreview() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-4">
+          <div className="wa-float-3 relative overflow-hidden rounded-2xl border border-cyan-500/35 bg-zinc-900/90 p-4 shadow-xl">
+            <div className="absolute inset-x-0 top-0 h-1 bg-cyan-400" />
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-white">14:00 • 90 min</span>
-              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-sky-300">
+              <span className="rounded-full border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 text-sky-300">
                 Umówione
               </span>
             </div>
             <div className="mt-3 text-sm font-bold text-white">DJ 3319M • Skoda Octavia</div>
-            <div className="mt-1 text-xs text-zinc-400">Serwis olejowy + filtry</div>
+            <div className="mt-1 text-xs text-zinc-300">Serwis olejowy + filtry</div>
             <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
               <span className="text-zinc-400">Podnośnik 2</span>
               <span className="font-bold text-emerald-400">640.00 zł</span>
@@ -244,8 +315,8 @@ function AuthBackgroundPreview() {
         </div>
       </div>
 
-      <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/75 via-zinc-950/80 to-zinc-950/90" />
-      <div className="pointer-events-none absolute -top-44 left-1/2 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-blue-600/15 blur-3xl" />
+      {/* Delikatne przyciemnienie tylko pod kartę logowania */}
+      <div className="absolute inset-0 bg-radial from-zinc-950/35 via-zinc-950/65 to-zinc-950/85" />
     </div>
   );
 }
@@ -827,7 +898,7 @@ export default function WarsztatCalendarPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-950 text-zinc-400">
         <div className="flex items-center gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/60 px-5 py-3.5 text-sm shadow-xl">
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-blue-500" />
+          <span className="h-2.5 w-2.5 animate-ping rounded-full bg-blue-500" />
           Ładowanie aplikacji...
         </div>
       </div>
@@ -839,9 +910,9 @@ export default function WarsztatCalendarPage() {
       <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950 px-4 text-zinc-100">
         <AuthBackgroundPreview />
 
-        <div className="relative z-10 w-full max-w-md rounded-2xl border border-zinc-800/90 bg-zinc-900/85 p-7 shadow-2xl shadow-black/60 backdrop-blur-md">
-          <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/25 bg-blue-500/10 px-3 py-1 text-[11px] font-medium text-blue-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
+        <div className="wa-modal-in relative z-10 w-full max-w-md rounded-2xl border border-zinc-700/90 bg-zinc-900/90 p-7 shadow-2xl shadow-black/70 backdrop-blur-xl">
+          <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/15 px-3 py-1 text-[11px] font-medium text-blue-300">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-blue-400" />
             Kalendarz warsztatowy
           </div>
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-white">WarsztatApp</h1>
@@ -856,7 +927,7 @@ export default function WarsztatCalendarPage() {
                 setAuthMode("login");
                 setAuthMsg("");
               }}
-              className={`rounded-lg py-2 text-sm font-medium transition ${
+              className={`rounded-lg py-2 text-sm font-medium transition-all duration-200 active:scale-[0.97] ${
                 authMode === "login"
                   ? "bg-zinc-800 text-white shadow-sm"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -870,7 +941,7 @@ export default function WarsztatCalendarPage() {
                 setAuthMode("register");
                 setAuthMsg("");
               }}
-              className={`rounded-lg py-2 text-sm font-medium transition ${
+              className={`rounded-lg py-2 text-sm font-medium transition-all duration-200 active:scale-[0.97] ${
                 authMode === "register"
                   ? "bg-zinc-800 text-white shadow-sm"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -914,7 +985,7 @@ export default function WarsztatCalendarPage() {
             <button
               type="submit"
               disabled={authSubmitting}
-              className="w-full rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500 active:scale-[0.99] disabled:opacity-50"
+              className={`wa-sheen w-full py-2.5 text-sm font-semibold ${BTN_PRIMARY}`}
             >
               {authSubmitting ? "Przetwarzanie..." : authMode === "login" ? "Zaloguj się" : "Załóż konto"}
             </button>
@@ -929,7 +1000,7 @@ export default function WarsztatCalendarPage() {
       <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950 px-4 text-zinc-100">
         <AuthBackgroundPreview />
 
-        <div className="relative z-10 w-full max-w-md space-y-5 rounded-2xl border border-zinc-800/90 bg-zinc-900/85 p-7 text-center shadow-2xl shadow-black/60 backdrop-blur-md">
+        <div className="wa-modal-in relative z-10 w-full max-w-md space-y-5 rounded-2xl border border-zinc-700/90 bg-zinc-900/90 p-7 text-center shadow-2xl shadow-black/70 backdrop-blur-xl">
           <div className="inline-flex rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-300">
             Licencja nieaktywna
           </div>
@@ -945,7 +1016,7 @@ export default function WarsztatCalendarPage() {
             type="button"
             disabled={checkoutLoading}
             onClick={handleSubscribe}
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500 active:scale-[0.99] disabled:opacity-50"
+            className={`wa-sheen w-full py-3 text-sm font-semibold ${BTN_PRIMARY}`}
           >
             {checkoutLoading ? "Przekierowuję do Stripe..." : "Aktywuj PRO"}
           </button>
@@ -964,7 +1035,7 @@ export default function WarsztatCalendarPage() {
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950/70 py-2.5 text-xs font-medium text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+            className={`w-full py-2.5 text-xs font-medium ${BTN_GHOST}`}
           >
             Wyloguj się
           </button>
@@ -1002,10 +1073,10 @@ export default function WarsztatCalendarPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab("calendar")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200 active:scale-[0.96] ${
                   activeTab === "calendar"
                     ? "bg-zinc-100 text-zinc-950 shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-100"
+                    : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100"
                 }`}
               >
                 Kalendarz
@@ -1013,10 +1084,10 @@ export default function WarsztatCalendarPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab("history")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200 active:scale-[0.96] ${
                   activeTab === "history"
                     ? "bg-zinc-100 text-zinc-950 shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-100"
+                    : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100"
                 }`}
               >
                 Historia ({appointments.length})
@@ -1024,10 +1095,10 @@ export default function WarsztatCalendarPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab("settings")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200 active:scale-[0.96] ${
                   activeTab === "settings"
                     ? "bg-zinc-100 text-zinc-950 shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-100"
+                    : "text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100"
                 }`}
               >
                 Stanowiska i firma
@@ -1039,7 +1110,7 @@ export default function WarsztatCalendarPage() {
                 type="button"
                 disabled={checkoutLoading}
                 onClick={handleSubscribe}
-                className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300 transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500/25 active:scale-[0.97] disabled:opacity-50"
               >
                 {checkoutLoading ? "..." : "Aktywuj PRO"}
               </button>
@@ -1047,21 +1118,21 @@ export default function WarsztatCalendarPage() {
             <button
               type="button"
               onClick={() => openNewModal("mechanika")}
-              className="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-blue-600/25 transition hover:bg-blue-500"
+              className={`wa-sheen px-3.5 py-2 text-xs font-semibold ${BTN_PRIMARY}`}
             >
               + Mechanika
             </button>
             <button
               type="button"
               onClick={() => openNewModal("wulkanizacja")}
-              className="rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 shadow-sm shadow-amber-500/20 transition hover:bg-amber-400"
+              className={`wa-sheen px-3.5 py-2 text-xs font-semibold ${BTN_AMBER}`}
             >
               + Wulkanizacja
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs font-medium text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-100"
+              className={`px-3 py-2 text-xs font-medium ${BTN_GHOST}`}
             >
               Wyloguj
             </button>
@@ -1095,7 +1166,7 @@ export default function WarsztatCalendarPage() {
                 key={cat}
                 type="button"
                 onClick={() => setCategoryFilter(cat)}
-                className={`rounded-lg px-3 py-1.5 font-medium capitalize transition ${
+                className={`rounded-lg px-3 py-1.5 font-medium capitalize transition-all duration-200 active:scale-[0.96] ${
                   categoryFilter === cat
                     ? "bg-zinc-800 text-white shadow-sm"
                     : "text-zinc-400 hover:text-zinc-200"
@@ -1110,16 +1181,16 @@ export default function WarsztatCalendarPage() {
               <button
                 type="button"
                 onClick={() => setSelectedDate(shiftISODate(selectedDate, -1, todayISO))}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-2.5 py-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+                className={`px-2.5 py-2.5 text-xs font-medium ${BTN_GHOST}`}
               >
                 ← Wczoraj
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedDate(todayISO)}
-                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.96] ${
                   selectedDate && selectedDate === todayISO
-                    ? "border-blue-500/60 bg-blue-500/15 text-blue-200"
+                    ? "border-blue-500/60 bg-blue-500/15 text-blue-200 shadow-sm shadow-blue-500/20"
                     : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:border-zinc-700 hover:text-white"
                 }`}
               >
@@ -1128,7 +1199,7 @@ export default function WarsztatCalendarPage() {
               <button
                 type="button"
                 onClick={() => setSelectedDate(shiftISODate(selectedDate, 1, todayISO))}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-2.5 py-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+                className={`px-2.5 py-2.5 text-xs font-medium ${BTN_GHOST}`}
               >
                 Jutro →
               </button>
@@ -1151,7 +1222,7 @@ export default function WarsztatCalendarPage() {
             {activeTab === "calendar" && (
               <>
                 <div className="mb-5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-                  <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm">
+                  <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm transition duration-200 hover:border-zinc-700">
                     <div className="text-xs font-medium text-zinc-400">
                       Wizyty w dniu {selectedDate || "..."}
                     </div>
@@ -1170,7 +1241,7 @@ export default function WarsztatCalendarPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm">
+                  <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm transition duration-200 hover:border-zinc-700">
                     <div className="text-xs font-medium text-zinc-400">
                       Suma kosztów (bez anulowanych)
                     </div>
@@ -1184,7 +1255,7 @@ export default function WarsztatCalendarPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm">
+                  <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm transition duration-200 hover:border-zinc-700">
                     <div className="text-xs font-medium text-zinc-400">Aktywne stanowiska</div>
                     <div className="mt-1.5 text-2xl font-bold tabular-nums text-white">
                       {bays.length}
@@ -1197,7 +1268,7 @@ export default function WarsztatCalendarPage() {
                     <button
                       type="button"
                       onClick={() => setSelectedBayFilter("all")}
-                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.96] ${
                         selectedBayFilter === "all"
                           ? "border-blue-500/60 bg-blue-500/15 text-blue-200"
                           : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
@@ -1212,7 +1283,7 @@ export default function WarsztatCalendarPage() {
                           type="button"
                           key={bay.id}
                           onClick={() => setSelectedBayFilter(bay.id)}
-                          className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                          className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.96] ${
                             selectedBayFilter === bay.id
                               ? "border-zinc-500 bg-zinc-800 text-white"
                               : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
@@ -1243,7 +1314,7 @@ export default function WarsztatCalendarPage() {
                         key={key}
                         type="button"
                         onClick={() => setQuickDayFilter(key)}
-                        className={`rounded-lg border px-2.5 py-1.5 font-medium transition ${
+                        className={`rounded-lg border px-2.5 py-1.5 font-medium transition-all duration-200 active:scale-[0.96] ${
                           quickDayFilter === key
                             ? "border-zinc-500 bg-zinc-800 text-white"
                             : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200"
@@ -1262,14 +1333,14 @@ export default function WarsztatCalendarPage() {
                       <button
                         type="button"
                         onClick={() => openNewModal("mechanika")}
-                        className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-500"
+                        className={`wa-sheen px-4 py-2 text-sm font-semibold ${BTN_PRIMARY}`}
                       >
                         + Mechanika
                       </button>
                       <button
                         type="button"
                         onClick={() => openNewModal("wulkanizacja")}
-                        className="rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-amber-400"
+                        className={`wa-sheen px-4 py-2 text-sm font-semibold ${BTN_AMBER}`}
                       >
                         + Wulkanizacja
                       </button>
@@ -1288,10 +1359,10 @@ export default function WarsztatCalendarPage() {
                         <div
                           key={item.id}
                           onClick={() => openEditModal(item)}
-                          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-zinc-700 hover:bg-zinc-900"
+                          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-4 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-zinc-600 hover:bg-zinc-900 hover:shadow-xl hover:shadow-black/35 active:scale-[0.99]"
                         >
                           <div
-                            className="absolute inset-x-0 top-0 h-1 opacity-85"
+                            className="absolute inset-x-0 top-0 h-1 opacity-85 transition-all duration-200 group-hover:h-1.5"
                             style={{ backgroundColor: bay.color }}
                           />
 
@@ -1337,7 +1408,7 @@ export default function WarsztatCalendarPage() {
                                 <a
                                   href={`tel:${item.phone.replace(/\s+/g, "")}`}
                                   onClick={(e) => e.stopPropagation()}
-                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-300 transition hover:bg-emerald-500/20 active:scale-[0.96]"
                                 >
                                   Zadzwoń: {item.phone}
                                 </a>
@@ -1379,10 +1450,10 @@ export default function WarsztatCalendarPage() {
                                   type="button"
                                   disabled={active}
                                   onClick={() => quickUpdateStatus(item.id, statusKey)}
-                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all duration-150 active:scale-[0.95] ${
                                     active
                                       ? "cursor-default border-zinc-600 bg-zinc-800 text-white"
-                                      : "border-zinc-800 bg-zinc-950/80 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
+                                      : "border-zinc-800 bg-zinc-950/80 text-zinc-400 hover:border-zinc-600 hover:text-zinc-100"
                                   }`}
                                 >
                                   {label}
@@ -1440,7 +1511,7 @@ export default function WarsztatCalendarPage() {
                     type="button"
                     onClick={exportHistoryCsv}
                     disabled={historyAppointments.length === 0}
-                    className="rounded-xl border border-zinc-700 bg-zinc-800/90 px-3.5 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-700 disabled:opacity-50"
+                    className={`px-3.5 py-2 text-xs font-semibold ${BTN_GHOST}`}
                   >
                     Eksport CSV
                   </button>
@@ -1538,7 +1609,7 @@ export default function WarsztatCalendarPage() {
                       <button
                         type="button"
                         onClick={saveWorkshopName}
-                        className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
+                        className={`px-4 py-2.5 text-sm font-semibold ${BTN_PRIMARY}`}
                       >
                         Zapisz
                       </button>
@@ -1561,7 +1632,7 @@ export default function WarsztatCalendarPage() {
                       type="button"
                       disabled={checkoutLoading}
                       onClick={handleSubscribe}
-                      className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                      className="wa-sheen relative w-full overflow-hidden rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-emerald-500 active:scale-[0.97] disabled:opacity-50"
                     >
                       {checkoutLoading ? "Przekierowuję..." : "Aktywuj PRO"}
                     </button>
@@ -1586,7 +1657,7 @@ export default function WarsztatCalendarPage() {
                     />
                     <button
                       type="submit"
-                      className="rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-white"
+                      className="rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-all duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.97]"
                     >
                       Dodaj
                     </button>
@@ -1609,7 +1680,7 @@ export default function WarsztatCalendarPage() {
                           <button
                             type="button"
                             onClick={() => removeBay(bay.id)}
-                            className="text-xs font-medium text-rose-400 transition hover:text-rose-300"
+                            className="text-xs font-medium text-rose-400 transition hover:text-rose-300 active:scale-[0.95]"
                           >
                             Usuń
                           </button>
@@ -1626,7 +1697,7 @@ export default function WarsztatCalendarPage() {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm">
-          <div className="my-8 w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+          <div className="wa-modal-in my-8 w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-white">
@@ -1637,14 +1708,14 @@ export default function WarsztatCalendarPage() {
                     <button
                       type="button"
                       onClick={() => duplicateCurrentForm(0)}
-                      className="rounded-lg border border-zinc-700 bg-zinc-800/80 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
+                      className={`px-2.5 py-1 text-xs font-medium ${BTN_GHOST}`}
                     >
                       Duplikuj
                     </button>
                     <button
                       type="button"
                       onClick={() => duplicateCurrentForm(1)}
-                      className="rounded-lg border border-blue-500/35 bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-200 transition hover:bg-blue-500/20"
+                      className="rounded-lg border border-blue-500/35 bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-200 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-500/20 active:scale-[0.96]"
                     >
                       Klonuj na jutro
                     </button>
@@ -1654,7 +1725,7 @@ export default function WarsztatCalendarPage() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-lg px-2.5 py-1 text-sm text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+                className="rounded-lg px-2.5 py-1 text-sm text-zinc-400 transition hover:bg-zinc-800 hover:text-white active:scale-[0.96]"
               >
                 Zamknij
               </button>
@@ -1699,7 +1770,7 @@ export default function WarsztatCalendarPage() {
                         key={slot}
                         type="button"
                         onClick={() => setForm((f) => ({ ...f, time: slot }))}
-                        className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200"
+                        className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-200 active:scale-[0.95]"
                       >
                         {slot}
                       </button>
@@ -1712,7 +1783,7 @@ export default function WarsztatCalendarPage() {
                           time: formatMinutesToTime(parseTimeToMinutes(f.time) + 30),
                         }))
                       }
-                      className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200"
+                      className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-200 active:scale-[0.95]"
                     >
                       +30m
                     </button>
@@ -1724,7 +1795,7 @@ export default function WarsztatCalendarPage() {
                           time: formatMinutesToTime(parseTimeToMinutes(f.time) + 60),
                         }))
                       }
-                      className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200"
+                      className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-200 active:scale-[0.95]"
                     >
                       +1h
                     </button>
@@ -1918,7 +1989,7 @@ export default function WarsztatCalendarPage() {
                         key={tag}
                         type="button"
                         onClick={() => appendNoteTag(tag)}
-                        className="rounded-md border border-zinc-800 bg-zinc-950/90 px-2 py-0.5 text-[11px] text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+                        className="rounded-md border border-zinc-800 bg-zinc-950/90 px-2 py-0.5 text-[11px] text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 active:scale-[0.95]"
                       >
                         + {tag}
                       </button>
@@ -1938,7 +2009,7 @@ export default function WarsztatCalendarPage() {
                   <button
                     type="button"
                     onClick={() => deleteAppointment(editingId)}
-                    className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300 transition hover:bg-rose-500/20"
+                    className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-sm font-medium text-rose-300 transition-all duration-200 hover:-translate-y-0.5 hover:bg-rose-500/20 active:scale-[0.97]"
                   >
                     Usuń wizytę
                   </button>
@@ -1952,14 +2023,14 @@ export default function WarsztatCalendarPage() {
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="rounded-xl border border-zinc-800 px-4 py-2 text-sm text-zinc-300 transition hover:bg-zinc-800"
+                    className={`px-4 py-2 text-sm ${BTN_GHOST}`}
                   >
                     Anuluj
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white shadow-sm shadow-blue-600/25 transition hover:bg-blue-500 disabled:opacity-50"
+                    className={`wa-sheen px-5 py-2 text-sm font-semibold ${BTN_PRIMARY}`}
                   >
                     {saving ? "Zapisywanie..." : "Zapisz"}
                   </button>
