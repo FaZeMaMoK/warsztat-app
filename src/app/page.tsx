@@ -95,6 +95,16 @@ function shiftISODate(dateISO: string, days: number): string {
   return `${y}-${m}-${d}`;
 }
 
+function normalizePlate(plate: string): string {
+  return plate.replace(/\s+/g, "").toUpperCase().trim();
+}
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 function calcTotal(a: Pick<Appointment, "labor_cost" | "parts_cost" | "discount">) {
   return Math.max(
     0,
@@ -544,6 +554,24 @@ export default function WarsztatCalendarPage() {
     }
   }
 
+  const plateStats = useMemo(() => {
+    const map = new Map<string, { count: number; lastDate: string }>();
+    for (const a of appointments) {
+      const key = normalizePlate(a.plate);
+      if (!key) continue;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, { count: 1, lastDate: a.date });
+      } else {
+        map.set(key, {
+          count: existing.count + 1,
+          lastDate: a.date > existing.lastDate ? a.date : existing.lastDate,
+        });
+      }
+    }
+    return map;
+  }, [appointments]);
+
   const dayAppointments = useMemo(() => {
     return appointments
       .filter((a) => (selectedDate ? a.date === selectedDate : true))
@@ -579,6 +607,58 @@ export default function WarsztatCalendarPage() {
       })
       .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
   }, [appointments, categoryFilter, searchQuery]);
+
+  const monthSummary = useMemo(() => {
+    const prefix = getLocalTodayISO().slice(0, 7);
+    const items = appointments.filter(
+      (a) => a.date.startsWith(prefix) && a.status !== "cancelled"
+    );
+    const revenue = items.reduce((acc, a) => acc + calcTotal(a), 0);
+    return { prefix, count: items.length, revenue };
+  }, [appointments]);
+
+  function exportHistoryCsv() {
+    const headers = [
+      "Data",
+      "Godzina",
+      "Kategoria",
+      "Rejestracja",
+      "Pojazd",
+      "Klient",
+      "Telefon",
+      "Usluga",
+      "Status",
+      "Robocizna",
+      "Czesci",
+      "Rabat",
+      "Razem",
+    ];
+    const rows = historyAppointments.map((a) => [
+      a.date,
+      a.time,
+      a.category,
+      a.plate,
+      a.vehicle,
+      a.customer_name,
+      a.phone,
+      a.service_name,
+      (STATUS_META[a.status] || STATUS_META.scheduled).label,
+      Number(a.labor_cost || 0).toFixed(2),
+      Number(a.parts_cost || 0).toFixed(2),
+      Number(a.discount || 0).toFixed(2),
+      calcTotal(a).toFixed(2),
+    ]);
+    const csv = [headers, ...rows]
+      .map((row) => row.map(escapeCsvCell).join(";"))
+      .join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `historia-warsztat-${getLocalTodayISO()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   const daySummary = useMemo(() => {
     const active = dayAppointments.filter((a) => a.status !== "cancelled");
@@ -745,6 +825,8 @@ export default function WarsztatCalendarPage() {
       </div>
     );
   }
+
+  const activePlateStat = plateStats.get(normalizePlate(form.plate));
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -1142,68 +1224,110 @@ export default function WarsztatCalendarPage() {
             )}
 
             {activeTab === "history" && (
-              <div className="overflow-x-auto rounded-2xl border border-zinc-800/90 bg-zinc-900/70 shadow-sm">
-                <table className="w-full text-left text-sm">
-                  <thead className="sticky top-0 border-b border-zinc-800 bg-zinc-950/90 text-xs uppercase tracking-wider text-zinc-400">
-                    <tr>
-                      <th className="px-4 py-3.5">Data / Godz.</th>
-                      <th className="px-4 py-3.5">Kategoria</th>
-                      <th className="px-4 py-3.5">Rejestracja / Auto</th>
-                      <th className="px-4 py-3.5">Klient</th>
-                      <th className="px-4 py-3.5">Usługa / Szczegóły</th>
-                      <th className="px-4 py-3.5">Status</th>
-                      <th className="px-4 py-3.5 text-right">Koszt</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/70">
-                    {historyAppointments.map((item) => (
-                      <tr
-                        key={item.id}
-                        onClick={() => openEditModal(item)}
-                        className="cursor-pointer transition hover:bg-zinc-800/45"
-                      >
-                        <td className="whitespace-nowrap px-4 py-3.5 tabular-nums text-zinc-300">
-                          {item.date} {item.time}
-                        </td>
-                        <td className="px-4 py-3.5 capitalize text-zinc-300">{item.category}</td>
-                        <td className="px-4 py-3.5 font-semibold text-white">
-                          {item.plate || "-"}{" "}
-                          <span className="font-normal text-zinc-400">{item.vehicle}</span>
-                        </td>
-                        <td className="px-4 py-3.5 text-zinc-300">
-                          <div>{item.customer_name || "-"}</div>
-                          {item.phone && (
-                            <a
-                              href={`tel:${item.phone.replace(/\s+/g, "")}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="text-xs font-medium text-emerald-400 hover:underline"
-                            >
-                              {item.phone}
-                            </a>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <div className="text-zinc-200">{item.service_name}</div>
-                          {item.category === "wulkanizacja" && (
-                            <div className="text-xs text-amber-300">{formatTireSummary(item)}</div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-xs ${
-                              (STATUS_META[item.status] || STATUS_META.scheduled).badge
-                            }`}
-                          >
-                            {(STATUS_META[item.status] || STATUS_META.scheduled).label}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-emerald-400">
-                          {calcTotal(item).toFixed(2)} zł
-                        </td>
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/65 px-4 py-3.5">
+                  <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-400">
+                    <div>
+                      Miesiąc <span className="font-semibold text-zinc-200">{monthSummary.prefix}</span>:{" "}
+                      <span className="font-semibold tabular-nums text-white">{monthSummary.count}</span>{" "}
+                      zleceń
+                    </div>
+                    <div>
+                      Przychód m-c:{" "}
+                      <span className="text-sm font-bold tabular-nums text-emerald-400">
+                        {monthSummary.revenue.toFixed(2)} zł
+                      </span>
+                    </div>
+                    <div>
+                      Wyniki filtra:{" "}
+                      <span className="font-semibold tabular-nums text-zinc-200">
+                        {historyAppointments.length}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={exportHistoryCsv}
+                    disabled={historyAppointments.length === 0}
+                    className="rounded-xl border border-zinc-700 bg-zinc-800/90 px-3.5 py-2 text-xs font-semibold text-zinc-100 transition hover:bg-zinc-700 disabled:opacity-50"
+                  >
+                    Eksport CSV
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto rounded-2xl border border-zinc-800/90 bg-zinc-900/70 shadow-sm">
+                  <table className="w-full text-left text-sm">
+                    <thead className="sticky top-0 border-b border-zinc-800 bg-zinc-950/90 text-xs uppercase tracking-wider text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3.5">Data / Godz.</th>
+                        <th className="px-4 py-3.5">Kategoria</th>
+                        <th className="px-4 py-3.5">Rejestracja / Auto</th>
+                        <th className="px-4 py-3.5">Klient</th>
+                        <th className="px-4 py-3.5">Usługa / Szczegóły</th>
+                        <th className="px-4 py-3.5">Status</th>
+                        <th className="px-4 py-3.5 text-right">Koszt</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/70">
+                      {historyAppointments.map((item) => {
+                        const plateStat = plateStats.get(normalizePlate(item.plate));
+                        return (
+                          <tr
+                            key={item.id}
+                            onClick={() => openEditModal(item)}
+                            className="cursor-pointer transition hover:bg-zinc-800/45"
+                          >
+                            <td className="whitespace-nowrap px-4 py-3.5 tabular-nums text-zinc-300">
+                              {item.date} {item.time}
+                            </td>
+                            <td className="px-4 py-3.5 capitalize text-zinc-300">{item.category}</td>
+                            <td className="px-4 py-3.5 font-semibold text-white">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span>{item.plate || "-"}</span>
+                                {plateStat && plateStat.count > 1 && (
+                                  <span className="rounded-md border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-zinc-300">
+                                    {plateStat.count} wizyty
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs font-normal text-zinc-400">{item.vehicle}</div>
+                            </td>
+                            <td className="px-4 py-3.5 text-zinc-300">
+                              <div>{item.customer_name || "-"}</div>
+                              {item.phone && (
+                                <a
+                                  href={`tel:${item.phone.replace(/\s+/g, "")}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-xs font-medium text-emerald-400 hover:underline"
+                                >
+                                  {item.phone}
+                                </a>
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <div className="text-zinc-200">{item.service_name}</div>
+                              {item.category === "wulkanizacja" && (
+                                <div className="text-xs text-amber-300">{formatTireSummary(item)}</div>
+                              )}
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <span
+                                className={`rounded-full border px-2.5 py-0.5 text-xs ${
+                                  (STATUS_META[item.status] || STATUS_META.scheduled).badge
+                                }`}
+                              >
+                                {(STATUS_META[item.status] || STATUS_META.scheduled).label}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-emerald-400">
+                              {calcTotal(item).toFixed(2)} zł
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
@@ -1432,7 +1556,15 @@ export default function WarsztatCalendarPage() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs font-medium text-zinc-400">Nr rejestracyjny</label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-zinc-400">Nr rejestracyjny</label>
+                    {activePlateStat && (
+                      <span className="text-[11px] text-zinc-400">
+                        Wizyt: <span className="font-semibold text-zinc-200">{activePlateStat.count}</span>{" "}
+                        (ost. {activePlateStat.lastDate})
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={form.plate}
