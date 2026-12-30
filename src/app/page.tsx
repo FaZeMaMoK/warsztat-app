@@ -68,6 +68,13 @@ const TIRE_SERVICE_LABEL: Record<string, string> = {
   naprawa: "Naprawa opony",
 };
 
+const QUICK_NOTE_TAGS = [
+  "odkręcane śruby",
+  "brak osłony",
+  "klient czeka",
+  "uwaga na TPMS",
+];
+
 const INPUT_CLASS =
   "w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20";
 
@@ -413,6 +420,25 @@ export default function WarsztatCalendarPage() {
     setModalOpen(true);
   }
 
+  function duplicateCurrentForm() {
+    setEditingId(null);
+    setForm((f) => ({
+      ...f,
+      status: "scheduled",
+      details: normalizeJobDetails(f.category, f.details),
+    }));
+  }
+
+  function appendNoteTag(tag: string) {
+    setForm((f) => {
+      const current = f.notes.trim();
+      if (!current) return { ...f, notes: tag };
+      const parts = current.split("•").map((p) => p.trim().toLowerCase());
+      if (parts.includes(tag.toLowerCase())) return f;
+      return { ...f, notes: `${current} • ${tag}` };
+    });
+  }
+
   async function saveAppointment(e: React.FormEvent) {
     e.preventDefault();
     if (!user) return;
@@ -557,7 +583,10 @@ export default function WarsztatCalendarPage() {
   const daySummary = useMemo(() => {
     const active = dayAppointments.filter((a) => a.status !== "cancelled");
     const revenue = active.reduce((acc, a) => acc + calcTotal(a), 0);
-    return { count: active.length, revenue };
+    const inProgress = dayAppointments.filter((a) => a.status === "in_progress").length;
+    const ready = dayAppointments.filter((a) => a.status === "ready").length;
+    const completed = dayAppointments.filter((a) => a.status === "completed").length;
+    return { count: active.length, revenue, inProgress, ready, completed };
   }, [dayAppointments]);
 
   function getBay(id: string | null) {
@@ -899,6 +928,17 @@ export default function WarsztatCalendarPage() {
                     </div>
                     <div className="mt-1.5 text-2xl font-bold tabular-nums text-white">
                       {daySummary.count}
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
+                      <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 tabular-nums text-amber-300">
+                        W trakcie: {daySummary.inProgress}
+                      </span>
+                      <span className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 tabular-nums text-emerald-300">
+                        Do odbioru: {daySummary.ready}
+                      </span>
+                      <span className="rounded-md border border-zinc-700 bg-zinc-800/70 px-2 py-0.5 tabular-nums text-zinc-300">
+                        Wydane: {daySummary.completed}
+                      </span>
                     </div>
                   </div>
                   <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm">
@@ -1281,9 +1321,20 @@ export default function WarsztatCalendarPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm">
           <div className="my-8 w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3.5">
-              <h2 className="text-lg font-bold text-white">
-                {editingId ? "Edytuj wizytę" : "Nowa wizyta"}
-              </h2>
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-lg font-bold text-white">
+                  {editingId ? "Edytuj wizytę" : "Nowa wizyta"}
+                </h2>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={duplicateCurrentForm}
+                    className="rounded-lg border border-zinc-700 bg-zinc-800/80 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
+                  >
+                    Duplikuj
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
@@ -1486,12 +1537,26 @@ export default function WarsztatCalendarPage() {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-zinc-400">Notatki</label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-zinc-400">Notatki</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_NOTE_TAGS.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => appendNoteTag(tag)}
+                        className="rounded-md border border-zinc-800 bg-zinc-950/90 px-2 py-0.5 text-[11px] text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+                      >
+                        + {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <textarea
                   rows={2}
                   value={form.notes}
                   onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-                  className={`mt-1 ${INPUT_CLASS}`}
+                  className={`mt-1.5 ${INPUT_CLASS}`}
                 />
               </div>
 
