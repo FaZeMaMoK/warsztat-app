@@ -85,17 +85,28 @@ function formatDateToISO(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function getLocalTodayISO(baseDate?: Date): string {
-  if (!baseDate) return "";
-  return formatDateToISO(baseDate);
-}
-
 function shiftISODate(dateISO: string, days: number, fallbackISO = ""): string {
   const source = dateISO || fallbackISO;
   if (!source) return "";
   const base = new Date(`${source}T12:00:00`);
   base.setDate(base.getDate() + days);
   return formatDateToISO(base);
+}
+
+function parseTimeToMinutes(timeStr: string): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((timeStr || "").trim());
+  if (!match) return 0;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  return h * 60 + m;
+}
+
+function formatMinutesToTime(totalMin: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 45, totalMin));
+  const h = String(Math.floor(clamped / 60)).padStart(2, "0");
+  const m = String(clamped % 60).padStart(2, "0");
+  return `${h}:${m}`;
 }
 
 function normalizePlate(plate: string): string {
@@ -167,6 +178,7 @@ export default function WarsztatCalendarPage() {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedBayFilter, setSelectedBayFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<"all" | JobCategory>("all");
+  const [quickDayFilter, setQuickDayFilter] = useState<"all" | "ready" | "unpaid">("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"calendar" | "history" | "settings">("calendar");
 
@@ -439,10 +451,11 @@ export default function WarsztatCalendarPage() {
     setModalOpen(true);
   }
 
-  function duplicateCurrentForm() {
+  function duplicateCurrentForm(dayOffset = 0) {
     setEditingId(null);
     setForm((f) => ({
       ...f,
+      date: dayOffset ? shiftISODate(f.date, dayOffset, todayISO) : f.date,
       status: "scheduled",
       details: normalizeJobDetails(f.category, f.details),
     }));
@@ -582,11 +595,26 @@ export default function WarsztatCalendarPage() {
     return map;
   }, [appointments]);
 
+  const bayBookedMinutes = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const a of appointments) {
+      if (selectedDate && a.date !== selectedDate) continue;
+      if (!a.bay_id || a.status === "cancelled") continue;
+      map.set(a.bay_id, (map.get(a.bay_id) || 0) + (Number(a.duration_min) || 60));
+    }
+    return map;
+  }, [appointments, selectedDate]);
+
   const dayAppointments = useMemo(() => {
     return appointments
       .filter((a) => (selectedDate ? a.date === selectedDate : true))
       .filter((a) => (selectedBayFilter === "all" ? true : a.bay_id === selectedBayFilter))
       .filter((a) => (categoryFilter === "all" ? true : a.category === categoryFilter))
+      .filter((a) => {
+        if (quickDayFilter === "ready") return a.status === "ready";
+        if (quickDayFilter === "unpaid") return a.status !== "cancelled" && calcTotal(a) <= 0;
+        return true;
+      })
       .filter((a) => {
         if (!searchQuery.trim()) return true;
         const q = searchQuery.toLowerCase();
@@ -599,7 +627,22 @@ export default function WarsztatCalendarPage() {
         );
       })
       .sort((a, b) => a.time.localeCompare(b.time));
-  }, [appointments, selectedDate, selectedBayFilter, categoryFilter, searchQuery]);
+  }, [appointments, selectedDate, selectedBayFilter, categoryFilter, quickDayFilter, searchQuery]);
+
+  const conflictingAppointments = useMemo(() => {
+    if (!form.bay_id || !form.date || !form.time || form.status === "cancelled") return [];
+    const startA = parseTimeToMinutes(form.time);
+    const endA = startA + Math.max(15, Number(form.duration_min) || 60);
+
+    return appointments.filter((a) => {
+      if (a.id === editingId) return false;
+      if (a.status === "cancelled") return false;
+      if (a.date !== form.date || a.bay_id !== form.bay_id) return false;
+      const startB = parseTimeToMinutes(a.time);
+      const endB = startB + Math.max(15, Number(a.duration_min) || 60);
+      return startA < endB && endA > startB;
+    });
+  }, [appointments, editingId, form.bay_id, form.date, form.time, form.duration_min, form.status]);
 
   const historyAppointments = useMemo(() => {
     return appointments
@@ -678,7 +721,8 @@ export default function WarsztatCalendarPage() {
     const inProgress = dayAppointments.filter((a) => a.status === "in_progress").length;
     const ready = dayAppointments.filter((a) => a.status === "ready").length;
     const completed = dayAppointments.filter((a) => a.status === "completed").length;
-    return { count: active.length, revenue, inProgress, ready, completed };
+    const totalBookedMin = active.reduce((acc, a) => acc + (Number(a.duration_min) || 60), 0);
+    return { count: active.length, revenue, inProgress, ready, completed, totalBookedMin };
   }, [dayAppointments]);
 
   function getBay(id: string | null) {
@@ -1042,6 +1086,9 @@ export default function WarsztatCalendarPage() {
                     <div className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-400">
                       {daySummary.revenue.toFixed(2)} zł
                     </div>
+                    <div className="mt-2.5 text-[11px] text-zinc-400">
+                      Zabukowane: <span className="font-semibold tabular-nums text-zinc-200">{(daySummary.totalBookedMin / 60).toFixed(1)}h</span>
+                    </div>
                   </div>
                   <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm">
                     <div className="text-xs font-medium text-zinc-400">Aktywne stanowiska</div>
@@ -1051,36 +1098,67 @@ export default function WarsztatCalendarPage() {
                   </div>
                 </div>
 
-                <div className="mb-5 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBayFilter("all")}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
-                      selectedBayFilter === "all"
-                        ? "border-blue-500/60 bg-blue-500/15 text-blue-200"
-                        : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                    }`}
-                  >
-                    Wszystkie stanowiska
-                  </button>
-                  {bays.map((bay) => (
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      key={bay.id}
-                      onClick={() => setSelectedBayFilter(bay.id)}
-                      className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
-                        selectedBayFilter === bay.id
-                          ? "border-zinc-500 bg-zinc-800 text-white"
+                      onClick={() => setSelectedBayFilter("all")}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                        selectedBayFilter === "all"
+                          ? "border-blue-500/60 bg-blue-500/15 text-blue-200"
                           : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
                       }`}
                     >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: bay.color }}
-                      />
-                      {bay.name}
+                      Wszystkie stanowiska
                     </button>
-                  ))}
+                    {bays.map((bay) => {
+                      const bookedMin = bayBookedMinutes.get(bay.id) || 0;
+                      return (
+                        <button
+                          type="button"
+                          key={bay.id}
+                          onClick={() => setSelectedBayFilter(bay.id)}
+                          className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                            selectedBayFilter === bay.id
+                              ? "border-zinc-500 bg-zinc-800 text-white"
+                              : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                          }`}
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: bay.color }}
+                          />
+                          <span>{bay.name}</span>
+                          <span className="rounded bg-zinc-950/70 px-1.5 py-0.5 text-[10px] tabular-nums text-zinc-400">
+                            {(bookedMin / 60).toFixed(1)}h
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    {(
+                      [
+                        ["all", "Wszystkie"],
+                        ["ready", "Do odbioru"],
+                        ["unpaid", "0 zł / nieopłacone"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setQuickDayFilter(key)}
+                        className={`rounded-lg border px-2.5 py-1.5 font-medium transition ${
+                          quickDayFilter === key
+                            ? "border-zinc-500 bg-zinc-800 text-white"
+                            : "border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {dayAppointments.length === 0 ? (
@@ -1457,18 +1535,27 @@ export default function WarsztatCalendarPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-sm">
           <div className="my-8 w-full max-w-2xl rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3.5">
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-white">
                   {editingId ? "Edytuj wizytę" : "Nowa wizyta"}
                 </h2>
                 {editingId && (
-                  <button
-                    type="button"
-                    onClick={duplicateCurrentForm}
-                    className="rounded-lg border border-zinc-700 bg-zinc-800/80 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
-                  >
-                    Duplikuj
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => duplicateCurrentForm(0)}
+                      className="rounded-lg border border-zinc-700 bg-zinc-800/80 px-2.5 py-1 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
+                    >
+                      Duplikuj
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => duplicateCurrentForm(1)}
+                      className="rounded-lg border border-blue-500/35 bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-200 transition hover:bg-blue-500/20"
+                    >
+                      Klonuj na jutro
+                    </button>
+                  </>
                 )}
               </div>
               <button
@@ -1479,6 +1566,18 @@ export default function WarsztatCalendarPage() {
                 Zamknij
               </button>
             </div>
+
+            {conflictingAppointments.length > 0 && (
+              <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+                Kolizja na stanowisku: w tym oknie czasowym jest już{" "}
+                <span className="font-semibold">
+                  {conflictingAppointments
+                    .map((c) => `${c.time} (${c.plate || c.vehicle || "wizyta"})`)
+                    .join(", ")}
+                </span>
+                .
+              </div>
+            )}
 
             <form onSubmit={saveAppointment} className="mt-4 space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -1501,6 +1600,42 @@ export default function WarsztatCalendarPage() {
                     onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
                     className={`mt-1 ${INPUT_CLASS}`}
                   />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {["09:00", "12:00", "15:00"].map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, time: slot }))}
+                        className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200"
+                      >
+                        {slot}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          time: formatMinutesToTime(parseTimeToMinutes(f.time) + 30),
+                        }))
+                      }
+                      className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200"
+                    >
+                      +30m
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          time: formatMinutesToTime(parseTimeToMinutes(f.time) + 60),
+                        }))
+                      }
+                      className="rounded border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-zinc-200"
+                    >
+                      +1h
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-zinc-400">Czas (min)</label>
