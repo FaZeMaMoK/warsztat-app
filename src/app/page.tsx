@@ -79,6 +79,15 @@ function getLocalTodayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
+function shiftISODate(dateISO: string, days: number): string {
+  const base = dateISO ? new Date(`${dateISO}T12:00:00`) : new Date();
+  base.setDate(base.getDate() + days);
+  const y = base.getFullYear();
+  const m = String(base.getMonth() + 1).padStart(2, "0");
+  const d = String(base.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function calcTotal(a: Pick<Appointment, "labor_cost" | "parts_cost" | "discount">) {
   return Math.max(
     0,
@@ -821,12 +830,39 @@ export default function WarsztatCalendarPage() {
             ))}
           </div>
           {activeTab === "calendar" && (
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20"
-            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedDate(shiftISODate(selectedDate || getLocalTodayISO(), -1))}
+                className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-2.5 py-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+              >
+                ← Wczoraj
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(getLocalTodayISO())}
+                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                  selectedDate === getLocalTodayISO()
+                    ? "border-blue-500/60 bg-blue-500/15 text-blue-200"
+                    : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:border-zinc-700 hover:text-white"
+                }`}
+              >
+                Dziś
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(shiftISODate(selectedDate || getLocalTodayISO(), 1))}
+                className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-2.5 py-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+              >
+                Jutro →
+              </button>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
           )}
         </div>
 
@@ -971,8 +1007,17 @@ export default function WarsztatCalendarPage() {
                           </div>
 
                           {(item.customer_name || item.phone) && (
-                            <div className="mt-2 text-xs text-zinc-400">
-                              {item.customer_name} {item.phone ? `• ${item.phone}` : ""}
+                            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
+                              {item.customer_name && <span>{item.customer_name}</span>}
+                              {item.phone && (
+                                <a
+                                  href={`tel:${item.phone.replace(/\s+/g, "")}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                                >
+                                  Zadzwoń: {item.phone}
+                                </a>
+                              )}
                             </div>
                           )}
 
@@ -1038,7 +1083,16 @@ export default function WarsztatCalendarPage() {
                           <span className="font-normal text-zinc-400">{item.vehicle}</span>
                         </td>
                         <td className="px-4 py-3.5 text-zinc-300">
-                          {item.customer_name || "-"} {item.phone ? `(${item.phone})` : ""}
+                          <div>{item.customer_name || "-"}</div>
+                          {item.phone && (
+                            <a
+                              href={`tel:${item.phone.replace(/\s+/g, "")}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-xs font-medium text-emerald-400 hover:underline"
+                            >
+                              {item.phone}
+                            </a>
+                          )}
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="text-zinc-200">{item.service_name}</div>
