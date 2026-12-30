@@ -13,6 +13,8 @@ import {
 
 type Status = "scheduled" | "in_progress" | "ready" | "completed" | "cancelled";
 
+const ADMIN_EMAILS = ["natgab3107@gmail.com"];
+
 interface Bay {
   id: string;
   name: string;
@@ -24,6 +26,28 @@ interface WorkshopBilling {
   subscription_status: string;
   trial_ends_at: string | null;
   current_period_end: string | null;
+}
+
+interface AdminWorkshopRow {
+  id: string;
+  owner_id: string;
+  owner_email: string;
+  name: string;
+  plan: string;
+  subscription_status: string;
+  current_period_end: string | null;
+}
+
+interface AdminLicenseKeyRow {
+  id: string;
+  code: string;
+  plan: string;
+  duration_days: number;
+  is_active: boolean;
+  used_by: string | null;
+  used_by_email: string | null;
+  used_at: string | null;
+  created_at: string;
 }
 
 interface Appointment {
@@ -199,7 +223,6 @@ function AuthBackgroundPreview() {
         .wa-modal-in { animation: waModalIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
       `}</style>
 
-      {/* Siatka warsztatowa */}
       <div
         className="absolute inset-0 opacity-25"
         style={{
@@ -209,11 +232,9 @@ function AuthBackgroundPreview() {
         }}
       />
 
-      {/* Animowane poświaty */}
       <div className="wa-orb-a absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-blue-600/25 blur-3xl" />
       <div className="wa-orb-b absolute right-1/5 bottom-0 h-[28rem] w-[28rem] rounded-full bg-amber-500/20 blur-3xl" />
 
-      {/* Podgląd aplikacji w tle */}
       <div className="mx-auto max-w-7xl px-4 py-6 opacity-80 blur-[1.5px] saturate-125">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-700/80 bg-zinc-900/85 px-5 py-3.5 shadow-xl">
           <div className="flex items-center gap-2.5">
@@ -315,7 +336,6 @@ function AuthBackgroundPreview() {
         </div>
       </div>
 
-      {/* Delikatne przyciemnienie tylko pod kartę logowania */}
       <div className="absolute inset-0 bg-radial from-zinc-950/35 via-zinc-950/65 to-zinc-950/85" />
     </div>
   );
@@ -347,7 +367,16 @@ export default function WarsztatCalendarPage() {
   const [categoryFilter, setCategoryFilter] = useState<"all" | JobCategory>("all");
   const [quickDayFilter, setQuickDayFilter] = useState<"all" | "ready" | "unpaid">("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"calendar" | "history" | "settings">("calendar");
+  const [activeTab, setActiveTab] = useState<"calendar" | "history" | "settings" | "admin">("calendar");
+
+  const [adminWorkshops, setAdminWorkshops] = useState<AdminWorkshopRow[]>([]);
+  const [adminKeys, setAdminKeys] = useState<AdminLicenseKeyRow[]>([]);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminMsg, setAdminMsg] = useState("");
+  const [genCount, setGenCount] = useState(1);
+  const [genDays, setGenDays] = useState(30);
+  const [grantEmail, setGrantEmail] = useState("");
+  const [grantDays, setGrantDays] = useState(30);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState<boolean>(false);
@@ -374,6 +403,8 @@ export default function WarsztatCalendarPage() {
 
   const [newBayName, setNewBayName] = useState("");
   const [newBayColor, setNewBayColor] = useState("#10b981");
+
+  const isAdmin = Boolean(user?.email && ADMIN_EMAILS.includes(user.email.toLowerCase()));
 
   useEffect(() => {
     const now = new Date();
@@ -497,8 +528,68 @@ export default function WarsztatCalendarPage() {
       setBilling(null);
       setBays([]);
       setAppointments([]);
+      setActiveTab("calendar");
     }
   }, [user, loadUserData]);
+
+  const loadAdminData = useCallback(async () => {
+    if (!isAdmin) return;
+    setAdminLoading(true);
+    setAdminMsg("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) return;
+
+      const res = await fetch("/api/admin/licenses", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAdminMsg(data?.error || "Błąd ładowania panelu admina.");
+        return;
+      }
+      setAdminWorkshops(data.workshops || []);
+      setAdminKeys(data.keys || []);
+    } finally {
+      setAdminLoading(false);
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (isAdmin && activeTab === "admin") {
+      loadAdminData();
+    }
+  }, [isAdmin, activeTab, loadAdminData]);
+
+  async function callAdminAction(payload: Record<string, unknown>, successMsg: string) {
+    setAdminMsg("");
+    setAdminLoading(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) return;
+
+      const res = await fetch("/api/admin/licenses", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAdminMsg(data?.error || "Operacja nie powiodła się.");
+        return;
+      }
+      setAdminMsg(successMsg);
+      await loadAdminData();
+      if (user) await loadUserData(user);
+    } finally {
+      setAdminLoading(false);
+    }
+  }
 
   async function handleSubscribe() {
     if (!user?.id || !user?.email) return;
@@ -1103,6 +1194,19 @@ export default function WarsztatCalendarPage() {
               >
                 Stanowiska i firma
               </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("admin")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-[0.96] ${
+                    activeTab === "admin"
+                      ? "bg-amber-400 text-zinc-950 shadow-sm"
+                      : "text-amber-300 hover:bg-amber-500/15"
+                  }`}
+                >
+                  Admin
+                </button>
+              )}
             </div>
 
             {billing?.plan !== "pro" && billing?.subscription_status !== "active" && (
@@ -1152,66 +1256,68 @@ export default function WarsztatCalendarPage() {
           </div>
         )}
 
-        <div className="mb-6 flex flex-wrap items-center gap-3">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Szukaj po nr rej., kliencie, telefonie, aucie lub usłudze..."
-            className={`w-full flex-1 ${INPUT_CLASS}`}
-          />
-          <div className="flex rounded-xl border border-zinc-800/80 bg-zinc-900/80 p-1 text-xs">
-            {(["all", "mechanika", "wulkanizacja"] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoryFilter(cat)}
-                className={`rounded-lg px-3 py-1.5 font-medium capitalize transition-all duration-200 active:scale-[0.96] ${
-                  categoryFilter === cat
-                    ? "bg-zinc-800 text-white shadow-sm"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                {cat === "all" ? "Wszystkie" : cat}
-              </button>
-            ))}
-          </div>
-          {activeTab === "calendar" && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedDate(shiftISODate(selectedDate, -1, todayISO))}
-                className={`px-2.5 py-2.5 text-xs font-medium ${BTN_GHOST}`}
-              >
-                ← Wczoraj
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDate(todayISO)}
-                className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.96] ${
-                  selectedDate && selectedDate === todayISO
-                    ? "border-blue-500/60 bg-blue-500/15 text-blue-200 shadow-sm shadow-blue-500/20"
-                    : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:border-zinc-700 hover:text-white"
-                }`}
-              >
-                Dziś
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDate(shiftISODate(selectedDate, 1, todayISO))}
-                className={`px-2.5 py-2.5 text-xs font-medium ${BTN_GHOST}`}
-              >
-                Jutro →
-              </button>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20"
-              />
+        {activeTab !== "admin" && (
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Szukaj po nr rej., kliencie, telefonie, aucie lub usłudze..."
+              className={`w-full flex-1 ${INPUT_CLASS}`}
+            />
+            <div className="flex rounded-xl border border-zinc-800/80 bg-zinc-900/80 p-1 text-xs">
+              {(["all", "mechanika", "wulkanizacja"] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`rounded-lg px-3 py-1.5 font-medium capitalize transition-all duration-200 active:scale-[0.96] ${
+                    categoryFilter === cat
+                      ? "bg-zinc-800 text-white shadow-sm"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  {cat === "all" ? "Wszystkie" : cat}
+                </button>
+              ))}
             </div>
-          )}
-        </div>
+            {activeTab === "calendar" && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(shiftISODate(selectedDate, -1, todayISO))}
+                  className={`px-2.5 py-2.5 text-xs font-medium ${BTN_GHOST}`}
+                >
+                  ← Wczoraj
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(todayISO)}
+                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.96] ${
+                    selectedDate && selectedDate === todayISO
+                      ? "border-blue-500/60 bg-blue-500/15 text-blue-200 shadow-sm shadow-blue-500/20"
+                      : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:border-zinc-700 hover:text-white"
+                  }`}
+                >
+                  Dziś
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(shiftISODate(selectedDate, 1, todayISO))}
+                  className={`px-2.5 py-2.5 text-xs font-medium ${BTN_GHOST}`}
+                >
+                  Jutro →
+                </button>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5 text-sm text-zinc-100 outline-none transition focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {dataLoading ? (
           <div className="rounded-2xl border border-zinc-800/70 bg-zinc-900/40 py-14 text-center text-sm text-zinc-400">
@@ -1688,6 +1794,219 @@ export default function WarsztatCalendarPage() {
                       </div>
                     ))}
                   </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "admin" && isAdmin && (
+              <div className="space-y-6">
+                {adminMsg && (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+                    {adminMsg}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/75 p-6">
+                    <h2 className="text-base font-bold text-white">Generator kodów licencyjnych</h2>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs text-zinc-400">Liczba kodów</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={25}
+                          value={genCount}
+                          onChange={(e) => setGenCount(Number(e.target.value) || 1)}
+                          className={`mt-1 ${INPUT_CLASS}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-zinc-400">Ważność (dni)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={3650}
+                          value={genDays}
+                          onChange={(e) => setGenDays(Number(e.target.value) || 30)}
+                          className={`mt-1 ${INPUT_CLASS}`}
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={adminLoading}
+                      onClick={() =>
+                        callAdminAction(
+                          { action: "generate_codes", count: genCount, durationDays: genDays },
+                          `Wygenerowano ${genCount} kod(ów) PRO.`
+                        )
+                      }
+                      className={`wa-sheen w-full py-2.5 text-sm font-semibold ${BTN_PRIMARY}`}
+                    >
+                      Generuj kody
+                    </button>
+                  </div>
+
+                  <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/75 p-6">
+                    <h2 className="text-base font-bold text-white">Nadaj licencję po e-mailu</h2>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="sm:col-span-2">
+                        <label className="text-xs text-zinc-400">E-mail użytkownika</label>
+                        <input
+                          type="email"
+                          value={grantEmail}
+                          onChange={(e) => setGrantEmail(e.target.value)}
+                          placeholder="klient@warsztat.pl"
+                          className={`mt-1 ${INPUT_CLASS}`}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-zinc-400">Dni</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={3650}
+                          value={grantDays}
+                          onChange={(e) => setGrantDays(Number(e.target.value) || 30)}
+                          className={`mt-1 ${INPUT_CLASS}`}
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={adminLoading || !grantEmail.trim()}
+                      onClick={() =>
+                        callAdminAction(
+                          { action: "grant_license", email: grantEmail.trim(), durationDays: grantDays },
+                          `Nadano PRO dla ${grantEmail.trim()}.`
+                        )
+                      }
+                      className={`wa-sheen w-full py-2.5 text-sm font-semibold ${BTN_AMBER}`}
+                    >
+                      Nadaj PRO
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-900/75">
+                  <div className="border-b border-zinc-800 px-4 py-3 text-sm font-bold text-white">
+                    Konta i licencje ({adminWorkshops.length})
+                  </div>
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-zinc-800 bg-zinc-950/80 text-xs text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3">Warsztat</th>
+                        <th className="px-4 py-3">E-mail</th>
+                        <th className="px-4 py-3">Plan / Status</th>
+                        <th className="px-4 py-3">Ważne do</th>
+                        <th className="px-4 py-3 text-right">Akcje</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/70">
+                      {adminWorkshops.map((w) => {
+                        const active = w.plan === "pro" || w.subscription_status === "active";
+                        return (
+                          <tr key={w.id}>
+                            <td className="px-4 py-3 font-medium text-white">{w.name}</td>
+                            <td className="px-4 py-3 text-zinc-300">{w.owner_email || w.owner_id}</td>
+                            <td className="px-4 py-3 text-xs">
+                              <span
+                                className={`rounded-full border px-2 py-0.5 ${
+                                  active
+                                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                                    : "border-zinc-700 bg-zinc-800 text-zinc-400"
+                                }`}
+                              >
+                                {w.plan} / {w.subscription_status}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-xs text-zinc-400">
+                              {w.current_period_end ? w.current_period_end.slice(0, 10) : "—"}
+                            </td>
+                            <td className="space-x-2 px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                disabled={adminLoading}
+                                onClick={() =>
+                                  callAdminAction(
+                                    { action: "grant_license", ownerId: w.owner_id, durationDays: 30 },
+                                    `Przedłużono PRO o 30 dni dla ${w.owner_email || w.name}.`
+                                  )
+                                }
+                                className="rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+                              >
+                                +30 dni PRO
+                              </button>
+                              <button
+                                type="button"
+                                disabled={adminLoading}
+                                onClick={() =>
+                                  callAdminAction(
+                                    { action: "revoke_license", ownerId: w.owner_id },
+                                    `Odebrano PRO dla ${w.owner_email || w.name}.`
+                                  )
+                                }
+                                className="rounded-lg border border-rose-500/35 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/25"
+                              >
+                                Zabierz PRO
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-900/75">
+                  <div className="border-b border-zinc-800 px-4 py-3 text-sm font-bold text-white">
+                    Kody licencyjne ({adminKeys.length})
+                  </div>
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-zinc-800 bg-zinc-950/80 text-xs text-zinc-400">
+                      <tr>
+                        <th className="px-4 py-3">Kod</th>
+                        <th className="px-4 py-3">Dni</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">Użyty przez</th>
+                        <th className="px-4 py-3 text-right">Akcja</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/70">
+                      {adminKeys.map((k) => (
+                        <tr key={k.id}>
+                          <td className="px-4 py-3 font-mono text-xs text-white">{k.code}</td>
+                          <td className="px-4 py-3 text-zinc-300">{k.duration_days}</td>
+                          <td className="px-4 py-3 text-xs">
+                            {k.used_by ? (
+                              <span className="text-amber-300">Wykorzystany</span>
+                            ) : k.is_active ? (
+                              <span className="text-emerald-300">Aktywny</span>
+                            ) : (
+                              <span className="text-zinc-500">Wyłączony</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-zinc-400">{k.used_by_email || "—"}</td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              disabled={adminLoading}
+                              onClick={() =>
+                                callAdminAction(
+                                  { action: "toggle_key", keyId: k.id, isActive: !k.is_active },
+                                  k.is_active ? "Wyłączono kod." : "Włączono kod."
+                                )
+                              }
+                              className="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-700"
+                            >
+                              {k.is_active ? "Wyłącz" : "Włącz"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             )}
