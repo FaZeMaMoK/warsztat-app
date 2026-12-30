@@ -147,6 +147,109 @@ function hasActiveLicense(billing: WorkshopBilling | null): boolean {
   );
 }
 
+function AuthBackgroundPreview() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 overflow-hidden select-none"
+    >
+      <div className="mx-auto max-w-7xl scale-[1.02] px-4 py-6 opacity-45 blur-[3px]">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/70 px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="text-base font-bold text-white">WarsztatApp</span>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+              PRO
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <span className="rounded-lg bg-zinc-100 px-3 py-1.5 font-medium text-zinc-950">
+              Kalendarz
+            </span>
+            <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5">
+              Historia (48)
+            </span>
+            <span className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5">
+              Stanowiska
+            </span>
+          </div>
+        </div>
+
+        <div className="mb-5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 p-4">
+            <div className="text-xs text-zinc-400">Wizyty dzisiaj</div>
+            <div className="mt-1.5 text-2xl font-bold text-white">6</div>
+            <div className="mt-2 flex gap-1.5 text-[11px]">
+              <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-300">W trakcie: 2</span>
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                Do odbioru: 3
+              </span>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 p-4">
+            <div className="text-xs text-zinc-400">Suma kosztów</div>
+            <div className="mt-1.5 text-2xl font-bold text-emerald-400">2 450.00 zł</div>
+            <div className="mt-2 text-[11px] text-zinc-400">Zabukowane: 7.5h</div>
+          </div>
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 p-4">
+            <div className="text-xs text-zinc-400">Aktywne stanowiska</div>
+            <div className="mt-1.5 text-2xl font-bold text-white">3</div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-white">09:00 • 60 min</span>
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-amber-300">
+                W trakcie
+              </span>
+            </div>
+            <div className="mt-3 text-sm font-bold text-white">DW 4821K • VW Golf 7</div>
+            <div className="mt-1 text-xs text-zinc-400">Wymiana klocków i tarcz</div>
+            <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
+              <span className="text-zinc-400">Podnośnik 1</span>
+              <span className="font-bold text-emerald-400">890.00 zł</span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-white">11:30 • 45 min</span>
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                Do odbioru
+              </span>
+            </div>
+            <div className="mt-3 text-sm font-bold text-white">DS 9104P • Audi A4</div>
+            <div className="mt-1 text-xs text-amber-300">205/55 R16 • alu • TPMS</div>
+            <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
+              <span className="text-zinc-400">Wulkanizacja</span>
+              <span className="font-bold text-emerald-400">220.00 zł</span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-white">14:00 • 90 min</span>
+              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-sky-300">
+                Umówione
+              </span>
+            </div>
+            <div className="mt-3 text-sm font-bold text-white">DJ 3319M • Skoda Octavia</div>
+            <div className="mt-1 text-xs text-zinc-400">Serwis olejowy + filtry</div>
+            <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-2.5 text-xs">
+              <span className="text-zinc-400">Podnośnik 2</span>
+              <span className="font-bold text-emerald-400">640.00 zł</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/75 via-zinc-950/80 to-zinc-950/90" />
+      <div className="pointer-events-none absolute -top-44 left-1/2 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-blue-600/15 blur-3xl" />
+    </div>
+  );
+}
+
 export default function WarsztatCalendarPage() {
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
@@ -734,9 +837,9 @@ export default function WarsztatCalendarPage() {
   if (!user) {
     return (
       <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950 px-4 text-zinc-100">
-        <div className="pointer-events-none absolute -top-44 left-1/2 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-blue-600/15 blur-3xl" />
+        <AuthBackgroundPreview />
 
-        <div className="relative w-full max-w-md rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-7 shadow-2xl shadow-black/50 backdrop-blur-md">
+        <div className="relative z-10 w-full max-w-md rounded-2xl border border-zinc-800/90 bg-zinc-900/85 p-7 shadow-2xl shadow-black/60 backdrop-blur-md">
           <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/25 bg-blue-500/10 px-3 py-1 text-[11px] font-medium text-blue-300">
             <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
             Kalendarz warsztatowy
@@ -785,7 +888,7 @@ export default function WarsztatCalendarPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="warsztat@example.com"
+                placeholder="demo@warsztat.pl"
                 className={`mt-1.5 ${INPUT_CLASS}`}
               />
             </div>
@@ -824,9 +927,9 @@ export default function WarsztatCalendarPage() {
   if (!dataLoading && !hasActiveLicense(billing)) {
     return (
       <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950 px-4 text-zinc-100">
-        <div className="pointer-events-none absolute -top-44 left-1/2 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-amber-500/10 blur-3xl" />
+        <AuthBackgroundPreview />
 
-        <div className="relative w-full max-w-md space-y-5 rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-7 text-center shadow-2xl shadow-black/50 backdrop-blur-md">
+        <div className="relative z-10 w-full max-w-md space-y-5 rounded-2xl border border-zinc-800/90 bg-zinc-900/85 p-7 text-center shadow-2xl shadow-black/60 backdrop-blur-md">
           <div className="inline-flex rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-300">
             Licencja nieaktywna
           </div>
