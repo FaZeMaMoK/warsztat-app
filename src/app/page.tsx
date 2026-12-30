@@ -138,19 +138,13 @@ function formatTireSummary(item: Appointment): string {
   return parts.join(" • ");
 }
 
-function hasActiveLicense(billing: WorkshopBilling | null, nowMs: number): boolean {
-  if (!billing) return true;
-  const statusOk =
+function hasActiveLicense(billing: WorkshopBilling | null): boolean {
+  if (!billing) return false;
+  return (
     billing.plan === "pro" ||
     billing.subscription_status === "active" ||
-    billing.subscription_status === "trialing";
-  if (statusOk) return true;
-
-  if (billing.trial_ends_at && nowMs > 0) {
-    const end = new Date(billing.trial_ends_at).getTime();
-    if (!Number.isNaN(end) && end > nowMs) return true;
-  }
-  return false;
+    billing.subscription_status === "trialing"
+  );
 }
 
 export default function WarsztatCalendarPage() {
@@ -174,7 +168,6 @@ export default function WarsztatCalendarPage() {
   const [saving, setSaving] = useState(false);
 
   const [todayISO, setTodayISO] = useState<string>("");
-  const [nowMs, setNowMs] = useState<number>(0);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedBayFilter, setSelectedBayFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<"all" | JobCategory>("all");
@@ -212,7 +205,6 @@ export default function WarsztatCalendarPage() {
     const now = new Date();
     const iso = formatDateToISO(now);
     setTodayISO(iso);
-    setNowMs(now.getTime());
     setSelectedDate((prev) => prev || iso);
 
     if (typeof window !== "undefined") {
@@ -249,19 +241,18 @@ export default function WarsztatCalendarPage() {
         .maybeSingle();
 
       if (!ws) {
-        const trialEnd = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
         await supabase.from("workshops").insert({
           owner_id: u.id,
           name: "Mój Warsztat",
           plan: "free",
           subscription_status: "inactive",
-          trial_ends_at: trialEnd,
+          trial_ends_at: null,
         });
         setWorkshopName("Mój Warsztat");
         setBilling({
           plan: "free",
           subscription_status: "inactive",
-          trial_ends_at: trialEnd,
+          trial_ends_at: null,
           current_period_end: null,
         });
       } else {
@@ -822,11 +813,7 @@ export default function WarsztatCalendarPage() {
               disabled={authSubmitting}
               className="w-full rounded-xl bg-blue-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500 active:scale-[0.99] disabled:opacity-50"
             >
-              {authSubmitting
-                ? "Przetwarzanie..."
-                : authMode === "login"
-                ? "Zaloguj się"
-                : "Załóż konto (14 dni trial)"}
+              {authSubmitting ? "Przetwarzanie..." : authMode === "login" ? "Zaloguj się" : "Załóż konto"}
             </button>
           </form>
         </div>
@@ -834,7 +821,7 @@ export default function WarsztatCalendarPage() {
     );
   }
 
-  if (!dataLoading && !hasActiveLicense(billing, nowMs)) {
+  if (!dataLoading && !hasActiveLicense(billing)) {
     return (
       <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950 px-4 text-zinc-100">
         <div className="pointer-events-none absolute -top-44 left-1/2 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-amber-500/10 blur-3xl" />
@@ -843,10 +830,11 @@ export default function WarsztatCalendarPage() {
           <div className="inline-flex rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-300">
             Licencja nieaktywna
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">Twój okres próbny wygasł</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-white">Konto wymaga aktywacji PRO</h1>
           <p className="text-sm leading-relaxed text-zinc-400">
-            Aby dalej korzystać z kalendarza wizyt, historii aut i stanowisk dla{" "}
-            <span className="font-medium text-zinc-100">{workshopName}</span>, aktywuj plan PRO.
+            Aby korzystać z kalendarza wizyt, historii aut i stanowisk dla{" "}
+            <span className="font-medium text-zinc-100">{workshopName}</span>, aktywuj plan PRO lub
+            wpisz kod licencyjny.
           </p>
           <p className="text-xs text-zinc-500">Konto: {user.email}</p>
 
@@ -896,8 +884,8 @@ export default function WarsztatCalendarPage() {
                   PRO
                 </span>
               ) : (
-                <span className="rounded-full border border-sky-500/30 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-                  Trial
+                <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+                  Brak PRO
                 </span>
               )}
             </div>
@@ -1087,7 +1075,10 @@ export default function WarsztatCalendarPage() {
                       {daySummary.revenue.toFixed(2)} zł
                     </div>
                     <div className="mt-2.5 text-[11px] text-zinc-400">
-                      Zabukowane: <span className="font-semibold tabular-nums text-zinc-200">{(daySummary.totalBookedMin / 60).toFixed(1)}h</span>
+                      Zabukowane:{" "}
+                      <span className="font-semibold tabular-nums text-zinc-200">
+                        {(daySummary.totalBookedMin / 60).toFixed(1)}h
+                      </span>
                     </div>
                   </div>
                   <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/65 p-4 shadow-sm">
@@ -1253,7 +1244,11 @@ export default function WarsztatCalendarPage() {
 
                           {item.category === "mechanika" && tasks.length > 0 && (
                             <div className="mt-2.5 rounded-xl border border-zinc-800/80 bg-zinc-950/75 px-3 py-1.5 text-xs text-zinc-300">
-                              Zadania: <span className="font-semibold tabular-nums">{doneCount}/{tasks.length}</span> zrobione
+                              Zadania:{" "}
+                              <span className="font-semibold tabular-nums">
+                                {doneCount}/{tasks.length}
+                              </span>{" "}
+                              zrobione
                             </div>
                           )}
 
@@ -1318,8 +1313,11 @@ export default function WarsztatCalendarPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/65 px-4 py-3.5">
                   <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-400">
                     <div>
-                      Miesiąc <span className="font-semibold text-zinc-200">{monthSummary.prefix}</span>:{" "}
-                      <span className="font-semibold tabular-nums text-white">{monthSummary.count}</span>{" "}
+                      Miesiąc{" "}
+                      <span className="font-semibold text-zinc-200">{monthSummary.prefix}</span>:{" "}
+                      <span className="font-semibold tabular-nums text-white">
+                        {monthSummary.count}
+                      </span>{" "}
                       zleceń
                     </div>
                     <div>
@@ -1454,14 +1452,6 @@ export default function WarsztatCalendarPage() {
                         {billing?.subscription_status || "inactive"}
                       </span>
                     </div>
-                    {billing?.trial_ends_at && (
-                      <div>
-                        Koniec triala:{" "}
-                        <span className="font-medium text-zinc-200">
-                          {new Date(billing.trial_ends_at).toLocaleDateString("pl-PL")}
-                        </span>
-                      </div>
-                    )}
                   </div>
                   {billing?.plan !== "pro" && billing?.subscription_status !== "active" && (
                     <button
@@ -1707,7 +1697,8 @@ export default function WarsztatCalendarPage() {
                     <label className="text-xs font-medium text-zinc-400">Nr rejestracyjny</label>
                     {activePlateStat && (
                       <span className="text-[11px] text-zinc-400">
-                        Wizyt: <span className="font-semibold text-zinc-200">{activePlateStat.count}</span>{" "}
+                        Wizyt:{" "}
+                        <span className="font-semibold text-zinc-200">{activePlateStat.count}</span>{" "}
                         (ost. {activePlateStat.lastDate})
                       </span>
                     )}
