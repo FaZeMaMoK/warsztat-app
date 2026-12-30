@@ -78,21 +78,24 @@ const QUICK_NOTE_TAGS = [
 const INPUT_CLASS =
   "w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20";
 
-function getLocalTodayISO(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
+function formatDateToISO(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
 
-function shiftISODate(dateISO: string, days: number): string {
-  const base = dateISO ? new Date(`${dateISO}T12:00:00`) : new Date();
+function getLocalTodayISO(baseDate?: Date): string {
+  if (!baseDate) return "";
+  return formatDateToISO(baseDate);
+}
+
+function shiftISODate(dateISO: string, days: number, fallbackISO = ""): string {
+  const source = dateISO || fallbackISO;
+  if (!source) return "";
+  const base = new Date(`${source}T12:00:00`);
   base.setDate(base.getDate() + days);
-  const y = base.getFullYear();
-  const m = String(base.getMonth() + 1).padStart(2, "0");
-  const d = String(base.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return formatDateToISO(base);
 }
 
 function normalizePlate(plate: string): string {
@@ -124,7 +127,7 @@ function formatTireSummary(item: Appointment): string {
   return parts.join(" • ");
 }
 
-function hasActiveLicense(billing: WorkshopBilling | null): boolean {
+function hasActiveLicense(billing: WorkshopBilling | null, nowMs: number): boolean {
   if (!billing) return true;
   const statusOk =
     billing.plan === "pro" ||
@@ -132,9 +135,9 @@ function hasActiveLicense(billing: WorkshopBilling | null): boolean {
     billing.subscription_status === "trialing";
   if (statusOk) return true;
 
-  if (billing.trial_ends_at) {
+  if (billing.trial_ends_at && nowMs > 0) {
     const end = new Date(billing.trial_ends_at).getTime();
-    if (!Number.isNaN(end) && end > Date.now()) return true;
+    if (!Number.isNaN(end) && end > nowMs) return true;
   }
   return false;
 }
@@ -159,6 +162,8 @@ export default function WarsztatCalendarPage() {
   const [dataLoading, setDataLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const [todayISO, setTodayISO] = useState<string>("");
+  const [nowMs, setNowMs] = useState<number>(0);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedBayFilter, setSelectedBayFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<"all" | JobCategory>("all");
@@ -192,7 +197,11 @@ export default function WarsztatCalendarPage() {
   const [newBayColor, setNewBayColor] = useState("#10b981");
 
   useEffect(() => {
-    setSelectedDate(getLocalTodayISO());
+    const now = new Date();
+    const iso = formatDateToISO(now);
+    setTodayISO(iso);
+    setNowMs(now.getTime());
+    setSelectedDate((prev) => prev || iso);
 
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -388,7 +397,7 @@ export default function WarsztatCalendarPage() {
   function openNewModal(defaultCategory: JobCategory = "mechanika", defaultBayId?: string) {
     setEditingId(null);
     setForm({
-      date: selectedDate || getLocalTodayISO(),
+      date: selectedDate || todayISO,
       time: "09:00",
       duration_min: 60,
       bay_id: defaultBayId || bays[0]?.id || null,
@@ -466,9 +475,10 @@ export default function WarsztatCalendarPage() {
 
     setSaving(true);
     try {
+      const effectiveDate = form.date || todayISO || formatDateToISO(new Date());
       const payload = {
         owner_id: user.id,
-        date: form.date || getLocalTodayISO(),
+        date: effectiveDate,
         time: form.time,
         duration_min: Number(form.duration_min) || 60,
         bay_id: form.bay_id || null,
@@ -609,13 +619,14 @@ export default function WarsztatCalendarPage() {
   }, [appointments, categoryFilter, searchQuery]);
 
   const monthSummary = useMemo(() => {
-    const prefix = getLocalTodayISO().slice(0, 7);
-    const items = appointments.filter(
-      (a) => a.date.startsWith(prefix) && a.status !== "cancelled"
-    );
+    const baseISO = selectedDate || todayISO;
+    const prefix = baseISO ? baseISO.slice(0, 7) : "";
+    const items = prefix
+      ? appointments.filter((a) => a.date.startsWith(prefix) && a.status !== "cancelled")
+      : [];
     const revenue = items.reduce((acc, a) => acc + calcTotal(a), 0);
-    return { prefix, count: items.length, revenue };
-  }, [appointments]);
+    return { prefix: prefix || "—", count: items.length, revenue };
+  }, [appointments, selectedDate, todayISO]);
 
   function exportHistoryCsv() {
     const headers = [
@@ -654,8 +665,9 @@ export default function WarsztatCalendarPage() {
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
+    const fileDate = todayISO || selectedDate || "export";
     link.href = url;
-    link.download = `historia-warsztat-${getLocalTodayISO()}.csv`;
+    link.download = `historia-warsztat-${fileDate}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -778,7 +790,7 @@ export default function WarsztatCalendarPage() {
     );
   }
 
-  if (!dataLoading && !hasActiveLicense(billing)) {
+  if (!dataLoading && !hasActiveLicense(billing, nowMs)) {
     return (
       <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-950 px-4 text-zinc-100">
         <div className="pointer-events-none absolute -top-44 left-1/2 h-80 w-[40rem] -translate-x-1/2 rounded-full bg-amber-500/10 blur-3xl" />
@@ -962,16 +974,16 @@ export default function WarsztatCalendarPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setSelectedDate(shiftISODate(selectedDate || getLocalTodayISO(), -1))}
+                onClick={() => setSelectedDate(shiftISODate(selectedDate, -1, todayISO))}
                 className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-2.5 py-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
               >
                 ← Wczoraj
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedDate(getLocalTodayISO())}
+                onClick={() => setSelectedDate(todayISO)}
                 className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
-                  selectedDate === getLocalTodayISO()
+                  selectedDate && selectedDate === todayISO
                     ? "border-blue-500/60 bg-blue-500/15 text-blue-200"
                     : "border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:border-zinc-700 hover:text-white"
                 }`}
@@ -980,7 +992,7 @@ export default function WarsztatCalendarPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedDate(shiftISODate(selectedDate || getLocalTodayISO(), 1))}
+                onClick={() => setSelectedDate(shiftISODate(selectedDate, 1, todayISO))}
                 className="rounded-xl border border-zinc-800 bg-zinc-900/90 px-2.5 py-2.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
               >
                 Jutro →
