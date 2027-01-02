@@ -23,6 +23,7 @@ interface ToastItem {
 }
 
 const ADMIN_EMAILS = ["natgab3107@gmail.com"];
+const SUPPORT_EMAIL = "warsztat.app.support@gmail.com";
 
 interface Bay {
   id: string;
@@ -1195,6 +1196,16 @@ export default function WarsztatCalendarPage() {
                 : "Załóż konto"}
             </button>
           </form>
+
+          <div className="mt-5 border-t border-zinc-800/80 pt-4 text-center text-xs text-zinc-400">
+            Masz problem z kontem lub licencją?{" "}
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="font-medium text-blue-400 underline-offset-2 hover:text-blue-300 hover:underline"
+            >
+              {SUPPORT_EMAIL}
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -1237,6 +1248,16 @@ export default function WarsztatCalendarPage() {
             }}
           />
 
+          <p className="text-xs text-zinc-400">
+            Wsparcie techniczne:{" "}
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="font-medium text-blue-400 hover:underline"
+            >
+              {SUPPORT_EMAIL}
+            </a>
+          </p>
+
           <button
             type="button"
             onClick={handleLogout}
@@ -1255,7 +1276,7 @@ export default function WarsztatCalendarPage() {
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <style>{`
         @media print {
-          header, .no-print { display: none !important; }
+          header, footer, .no-print { display: none !important; }
           body, .print-shell { background: #fff !important; color: #111 !important; }
           .print-card { border: 1px solid #d4d4d8 !important; background: #fff !important; color: #111 !important; box-shadow: none !important; }
         }
@@ -2484,6 +2505,32 @@ export default function WarsztatCalendarPage() {
           </>
         )}
       </main>
+
+      <footer className="no-print mx-auto mt-10 max-w-7xl border-t border-zinc-900 px-4 py-5 text-xs text-zinc-500">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{workshopName} • Kalendarz warsztatowy</span>
+          <div className="flex items-center gap-3">
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="text-zinc-300 hover:text-white hover:underline"
+            >
+              Kontakt: {SUPPORT_EMAIL}
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(SUPPORT_EMAIL).then(
+                  () => pushToast("info", `Skopiowano ${SUPPORT_EMAIL}`),
+                  () => {}
+                );
+              }}
+              className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+            >
+              Kopiuj e-mail
+            </button>
+          </div>
+        </div>
+      </footer>
 
       {modalOpen && (
         <div
