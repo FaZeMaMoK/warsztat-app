@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { LicenseRedeemBox } from "@/components/LicenseRedeemBox";
+import { TireStorageTab, type TireStorageItem } from "@/components/TireStorageTab";
 import {
   JobCategorySection,
   normalizeJobDetails,
@@ -99,6 +100,8 @@ const QUICK_NOTE_TAGS = [
   "uwaga na TPMS",
 ];
 
+const WEEKDAY_SHORT = ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb"];
+
 const INPUT_CLASS =
   "w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition duration-200 focus:border-blue-500/80 focus:ring-2 focus:ring-blue-500/20";
 
@@ -124,6 +127,20 @@ function shiftISODate(dateISO: string, days: number, fallbackISO = ""): string {
   const base = new Date(`${source}T12:00:00`);
   base.setDate(base.getDate() + days);
   return formatDateToISO(base);
+}
+
+function getWeekDates(baseISO: string, fallbackISO = ""): string[] {
+  const source = baseISO || fallbackISO;
+  if (!source) return [];
+  const d = new Date(`${source}T12:00:00`);
+  const day = d.getDay(); // 0=nd, 1=pn...
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return Array.from({ length: 6 }, (_, i) => {
+    const next = new Date(d);
+    next.setDate(d.getDate() + i);
+    return formatDateToISO(next);
+  });
 }
 
 function parseTimeToMinutes(timeStr: string): number {
@@ -356,6 +373,9 @@ export default function WarsztatCalendarPage() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [paymentBanner, setPaymentBanner] = useState<"success" | "cancel" | null>(null);
 
+  const [tireStorageEnabled, setTireStorageEnabled] = useState(false);
+  const [tireStorageItems, setTireStorageItems] = useState<TireStorageItem[]>([]);
+
   const [bays, setBays] = useState<Bay[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
@@ -363,11 +383,17 @@ export default function WarsztatCalendarPage() {
 
   const [todayISO, setTodayISO] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>("");
+  const [calendarView, setCalendarView] = useState<"day" | "week">("day");
+  const [draggedApptId, setDraggedApptId] = useState<string | null>(null);
+  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+
   const [selectedBayFilter, setSelectedBayFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<"all" | JobCategory>("all");
   const [quickDayFilter, setQuickDayFilter] = useState<"all" | "ready" | "unpaid">("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"calendar" | "history" | "settings" | "admin">("calendar");
+  const [activeTab, setActiveTab] = useState<
+    "calendar" | "history" | "storage" | "settings" | "admin"
+  >("calendar");
 
   const [adminWorkshops, setAdminWorkshops] = useState<AdminWorkshopRow[]>([]);
   const [adminKeys, setAdminKeys] = useState<AdminLicenseKeyRow[]>([]);
@@ -441,9 +467,13 @@ export default function WarsztatCalendarPage() {
     try {
       const { data: ws } = await supabase
         .from("workshops")
-        .select("id, name, plan, subscription_status, trial_ends_at, current_period_end")
+        .select(
+          "id, name, plan, subscription_status, trial_ends_at, current_period_end, tire_storage_enabled"
+        )
         .eq("owner_id", u.id)
         .maybeSingle();
+
+      let storageOn = false;
 
       if (!ws) {
         await supabase.from("workshops").insert({
@@ -452,6 +482,7 @@ export default function WarsztatCalendarPage() {
           plan: "free",
           subscription_status: "inactive",
           trial_ends_at: null,
+          tire_storage_enabled: false,
         });
         setWorkshopName("Mój Warsztat");
         setBilling({
@@ -460,6 +491,7 @@ export default function WarsztatCalendarPage() {
           trial_ends_at: null,
           current_period_end: null,
         });
+        setTireStorageEnabled(false);
       } else {
         setWorkshopName(ws.name || "Mój Warsztat");
         setBilling({
@@ -468,6 +500,19 @@ export default function WarsztatCalendarPage() {
           trial_ends_at: ws.trial_ends_at ?? null,
           current_period_end: ws.current_period_end ?? null,
         });
+        storageOn = Boolean(ws.tire_storage_enabled);
+        setTireStorageEnabled(storageOn);
+      }
+
+      if (storageOn) {
+        const { data: stored } = await supabase
+          .from("tire_storage")
+          .select("*")
+          .eq("owner_id", u.id)
+          .order("created_at", { ascending: false });
+        setTireStorageItems((stored || []) as TireStorageItem[]);
+      } else {
+        setTireStorageItems([]);
       }
 
       let { data: loadedBays } = await supabase
@@ -528,6 +573,8 @@ export default function WarsztatCalendarPage() {
       setBilling(null);
       setBays([]);
       setAppointments([]);
+      setTireStorageItems([]);
+      setTireStorageEnabled(false);
       setActiveTab("calendar");
     }
   }, [user, loadUserData]);
@@ -588,6 +635,48 @@ export default function WarsztatCalendarPage() {
       if (user) await loadUserData(user);
     } finally {
       setAdminLoading(false);
+    }
+  }
+
+  async function toggleTireStorageModule(enabled: boolean) {
+    if (!user) return;
+    setTireStorageEnabled(enabled);
+    await supabase
+      .from("workshops")
+      .update({ tire_storage_enabled: enabled })
+      .eq("owner_id", user.id);
+
+    if (!enabled && activeTab === "storage") {
+      setActiveTab("calendar");
+    }
+    if (enabled) {
+      const { data: stored } = await supabase
+        .from("tire_storage")
+        .select("*")
+        .eq("owner_id", user.id)
+        .order("created_at", { ascending: false });
+      setTireStorageItems((stored || []) as TireStorageItem[]);
+    }
+  }
+
+  async function moveAppointmentToDate(id: string, targetDate: string) {
+    if (!user || !targetDate) return;
+    const current = appointments.find((a) => a.id === id);
+    if (!current || current.date === targetDate) return;
+
+    const prev = appointments;
+    setAppointments((list) =>
+      list.map((a) => (a.id === id ? { ...a, date: targetDate } : a))
+    );
+
+    const { error } = await supabase
+      .from("appointments")
+      .update({ date: targetDate })
+      .eq("id", id)
+      .eq("owner_id", user.id);
+
+    if (error) {
+      setAppointments(prev);
     }
   }
 
@@ -662,10 +751,14 @@ export default function WarsztatCalendarPage() {
     if (selectedBayFilter === id) setSelectedBayFilter("all");
   }
 
-  function openNewModal(defaultCategory: JobCategory = "mechanika", defaultBayId?: string) {
+  function openNewModal(
+    defaultCategory: JobCategory = "mechanika",
+    defaultBayId?: string,
+    defaultDate?: string
+  ) {
     setEditingId(null);
     setForm({
-      date: selectedDate || todayISO,
+      date: defaultDate || selectedDate || todayISO,
       time: "09:00",
       duration_min: 60,
       bay_id: defaultBayId || bays[0]?.id || null,
@@ -861,9 +954,8 @@ export default function WarsztatCalendarPage() {
     return map;
   }, [appointments, selectedDate]);
 
-  const dayAppointments = useMemo(() => {
+  const filteredBaseAppointments = useMemo(() => {
     return appointments
-      .filter((a) => (selectedDate ? a.date === selectedDate : true))
       .filter((a) => (selectedBayFilter === "all" ? true : a.bay_id === selectedBayFilter))
       .filter((a) => (categoryFilter === "all" ? true : a.category === categoryFilter))
       .filter((a) => {
@@ -881,9 +973,18 @@ export default function WarsztatCalendarPage() {
           a.vehicle.toLowerCase().includes(q) ||
           a.service_name.toLowerCase().includes(q)
         );
-      })
+      });
+  }, [appointments, selectedBayFilter, categoryFilter, quickDayFilter, searchQuery]);
+
+  const dayAppointments = useMemo(() => {
+    return filteredBaseAppointments
+      .filter((a) => (selectedDate ? a.date === selectedDate : true))
       .sort((a, b) => a.time.localeCompare(b.time));
-  }, [appointments, selectedDate, selectedBayFilter, categoryFilter, quickDayFilter, searchQuery]);
+  }, [filteredBaseAppointments, selectedDate]);
+
+  const weekDates = useMemo(() => {
+    return getWeekDates(selectedDate, todayISO);
+  }, [selectedDate, todayISO]);
 
   const conflictingAppointments = useMemo(() => {
     if (!form.bay_id || !form.date || !form.time || form.status === "cancelled") return [];
@@ -1183,6 +1284,19 @@ export default function WarsztatCalendarPage() {
               >
                 Historia ({appointments.length})
               </button>
+              {tireStorageEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("storage")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-200 active:scale-[0.96] ${
+                    activeTab === "storage"
+                      ? "bg-amber-400 text-zinc-950 shadow-sm"
+                      : "text-amber-300 hover:bg-amber-500/15"
+                  }`}
+                >
+                  Przechowalnia
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setActiveTab("settings")}
@@ -1256,7 +1370,7 @@ export default function WarsztatCalendarPage() {
           </div>
         )}
 
-        {activeTab !== "admin" && (
+        {activeTab !== "admin" && activeTab !== "storage" && (
           <div className="mb-6 flex flex-wrap items-center gap-3">
             <input
               type="text"
@@ -1283,12 +1397,41 @@ export default function WarsztatCalendarPage() {
             </div>
             {activeTab === "calendar" && (
               <div className="flex flex-wrap items-center gap-1.5">
+                <div className="mr-1 flex rounded-xl border border-zinc-800/80 bg-zinc-900/80 p-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setCalendarView("day")}
+                    className={`rounded-lg px-2.5 py-1.5 font-medium transition ${
+                      calendarView === "day"
+                        ? "bg-zinc-100 text-zinc-950"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    Dzień
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarView("week")}
+                    className={`rounded-lg px-2.5 py-1.5 font-medium transition ${
+                      calendarView === "week"
+                        ? "bg-zinc-100 text-zinc-950"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    Tydzień
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setSelectedDate(shiftISODate(selectedDate, -1, todayISO))}
+                  onClick={() =>
+                    setSelectedDate(
+                      shiftISODate(selectedDate, calendarView === "week" ? -7 : -1, todayISO)
+                    )
+                  }
                   className={`px-2.5 py-2.5 text-xs font-medium ${BTN_GHOST}`}
                 >
-                  ← Wczoraj
+                  ← {calendarView === "week" ? "Poprz. tydz." : "Wczoraj"}
                 </button>
                 <button
                   type="button"
@@ -1303,10 +1446,14 @@ export default function WarsztatCalendarPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedDate(shiftISODate(selectedDate, 1, todayISO))}
+                  onClick={() =>
+                    setSelectedDate(
+                      shiftISODate(selectedDate, calendarView === "week" ? 7 : 1, todayISO)
+                    )
+                  }
                   className={`px-2.5 py-2.5 text-xs font-medium ${BTN_GHOST}`}
                 >
-                  Jutro →
+                  {calendarView === "week" ? "Nast. tydz." : "Jutro"} →
                 </button>
                 <input
                   type="date"
@@ -1432,7 +1579,117 @@ export default function WarsztatCalendarPage() {
                   </div>
                 </div>
 
-                {dayAppointments.length === 0 ? (
+                {calendarView === "week" ? (
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                    {weekDates.map((dayIso, idx) => {
+                      const items = filteredBaseAppointments
+                        .filter((a) => a.date === dayIso)
+                        .sort((a, b) => a.time.localeCompare(b.time));
+                      const isToday = dayIso === todayISO;
+                      const isDropTarget = dragOverDate === dayIso;
+
+                      return (
+                        <div
+                          key={dayIso}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            if (dragOverDate !== dayIso) setDragOverDate(dayIso);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverDate === dayIso) setDragOverDate(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const id = e.dataTransfer.getData("text/plain") || draggedApptId;
+                            if (id) moveAppointmentToDate(id, dayIso);
+                            setDraggedApptId(null);
+                            setDragOverDate(null);
+                          }}
+                          className={`flex min-h-[260px] flex-col rounded-2xl border p-3 transition ${
+                            isDropTarget
+                              ? "border-blue-500 bg-blue-500/10"
+                              : isToday
+                              ? "border-blue-500/40 bg-zinc-900/80"
+                              : "border-zinc-800/90 bg-zinc-900/55"
+                          }`}
+                        >
+                          <div className="mb-2.5 flex items-center justify-between border-b border-zinc-800 pb-2">
+                            <div>
+                              <div
+                                className={`text-xs font-bold ${
+                                  isToday ? "text-blue-300" : "text-zinc-200"
+                                }`}
+                              >
+                                {WEEKDAY_SHORT[idx]} • {dayIso.slice(5)}
+                              </div>
+                              <div className="text-[10px] text-zinc-500">
+                                {items.length} wizyt
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openNewModal("mechanika", undefined, dayIso)}
+                              className="rounded-lg border border-zinc-700 bg-zinc-950/80 px-2 py-0.5 text-xs text-zinc-300 hover:border-zinc-500 hover:text-white"
+                              title="Dodaj wizytę w tym dniu"
+                            >
+                              +
+                            </button>
+                          </div>
+
+                          <div className="flex-1 space-y-2">
+                            {items.map((item) => {
+                              const bay = getBay(item.bay_id);
+                              const st = STATUS_META[item.status] || STATUS_META.scheduled;
+                              return (
+                                <div
+                                  key={item.id}
+                                  draggable
+                                  onDragStart={(e) => {
+                                    setDraggedApptId(item.id);
+                                    e.dataTransfer.setData("text/plain", item.id);
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggedApptId(null);
+                                    setDragOverDate(null);
+                                  }}
+                                  onClick={() => openEditModal(item)}
+                                  className="cursor-grab rounded-xl border border-zinc-800 bg-zinc-950/85 p-2.5 text-xs transition hover:border-zinc-600 active:cursor-grabbing"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="font-semibold tabular-nums text-white">
+                                      {item.time}
+                                    </span>
+                                    <span
+                                      className="h-2 w-2 rounded-full"
+                                      style={{ backgroundColor: bay.color }}
+                                      title={bay.name}
+                                    />
+                                  </div>
+                                  <div className="mt-1 truncate font-bold text-zinc-100">
+                                    {item.plate || item.vehicle || "Wizyta"}
+                                  </div>
+                                  <div className="truncate text-[11px] text-zinc-400">
+                                    {item.service_name}
+                                  </div>
+                                  <div className="mt-1.5 flex items-center justify-between">
+                                    <span
+                                      className={`rounded-full border px-1.5 py-0.5 text-[10px] ${st.badge}`}
+                                    >
+                                      {st.label}
+                                    </span>
+                                    <span className="tabular-nums font-semibold text-emerald-400">
+                                      {calcTotal(item).toFixed(0)} zł
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : dayAppointments.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-12 text-center">
                     <p className="text-sm text-zinc-400">Brak zapisanych wizyt na ten dzień.</p>
                     <div className="mt-4 flex justify-center gap-2.5">
@@ -1588,6 +1845,15 @@ export default function WarsztatCalendarPage() {
               </>
             )}
 
+            {activeTab === "storage" && tireStorageEnabled && (
+              <TireStorageTab
+                supabase={supabase}
+                userId={user.id}
+                items={tireStorageItems}
+                onChange={setTireStorageItems}
+              />
+            )}
+
             {activeTab === "history" && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/65 px-4 py-3.5">
@@ -1721,6 +1987,22 @@ export default function WarsztatCalendarPage() {
                       </button>
                     </div>
                   </div>
+
+                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950/80 px-3.5 py-3 text-sm transition hover:border-zinc-700">
+                    <div>
+                      <div className="font-medium text-zinc-200">Przechowalnia opon (magazyn)</div>
+                      <div className="text-xs text-zinc-400">
+                        Opcjonalny moduł dla wulkanizatorów — po włączeniu pojawi się w menu
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={tireStorageEnabled}
+                      onChange={(e) => toggleTireStorageModule(e.target.checked)}
+                      className="h-4 w-4 accent-amber-500"
+                    />
+                  </label>
+
                   <div className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950/80 p-3.5 text-xs text-zinc-400">
                     <div>
                       Plan:{" "}
